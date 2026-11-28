@@ -77,6 +77,10 @@
   <a href="https://github.com/mrrhak/secure_screen_privacy/tree/master/example">Example</a>
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/01_cover.png" width="400" alt="Screen privacy for Flutter: block screenshots and recording, hide the app in the App Switcher, and get screenshot and recording events on iOS and Android">
+</p>
+
 ---
 
 ## ✨ Why secure_screen_privacy?
@@ -310,6 +314,10 @@ final subscription = privacy.screenRecordingEvents.listen((event) {
 ```
 
 You get the current state as soon as you listen, then each change.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/04_events.png" width="720" alt="screenshotEvents and screenRecordingEvents in code, with a screenshot detected and a recording started event">
+</p>
 
 ## 📝 Notes
 
