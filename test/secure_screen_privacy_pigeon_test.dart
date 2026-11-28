@@ -52,6 +52,24 @@ void main() {
     expect(await platform.isCaptureProtectionEnabled(), false);
   });
 
+  test('capture placeholder calls reach the host API', () async {
+    final png = Uint8List.fromList([1, 2, 3]);
+    expect(
+      await platform.setCapturePlaceholder(
+        image: png,
+        scale: 3,
+        backgroundColor: 0xFF101010,
+      ),
+      true,
+    );
+    expect(api.lastPlaceholder?.image, png);
+    expect(api.lastPlaceholder?.scale, 3);
+    expect(api.lastPlaceholder?.backgroundColor, 0xFF101010);
+
+    expect(await platform.clearCapturePlaceholder(), true);
+    expect(api.lastPlaceholder, isNull);
+  });
+
   test('App Switcher protection calls reach the host API', () async {
     expect(
       await platform.enableAppSwitcherProtection(
@@ -181,6 +199,7 @@ class FakeSecureScreenPrivacyPluginApi implements SecureScreenPrivacyPluginApi {
   bool captureProtection = false;
   bool appSwitcherProtection = false;
   AppSwitcherOptionsMessage? lastOptions;
+  CapturePlaceholderMessage? lastPlaceholder;
 
   @override
   Future<String> getPlatformVersion() async => '42';
@@ -196,6 +215,20 @@ class FakeSecureScreenPrivacyPluginApi implements SecureScreenPrivacyPluginApi {
 
   @override
   Future<bool> isCaptureProtectionEnabled() async => captureProtection;
+
+  @override
+  Future<bool> setCapturePlaceholder(
+    CapturePlaceholderMessage placeholder,
+  ) async {
+    lastPlaceholder = placeholder;
+    return true;
+  }
+
+  @override
+  Future<bool> clearCapturePlaceholder() async {
+    lastPlaceholder = null;
+    return true;
+  }
 
   @override
   Future<bool> enableAppSwitcherProtection(

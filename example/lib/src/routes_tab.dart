@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:secure_screen_privacy/secure_screen_privacy.dart';
 
 import 'background.dart';
+import 'placeholders.dart';
 import 'sensitive_card.dart';
 
 /// Route names with a protection policy, see [routePolicies].
@@ -17,7 +18,10 @@ abstract final class DemoRoutes {
 /// Every other route, including the home screen, gets the default: nothing
 /// protected.
 const routePolicies = <String, SecureRouteConfig>{
-  DemoRoutes.payment: SecureRouteConfig(captureProtection: true),
+  DemoRoutes.payment: SecureRouteConfig(
+    captureProtection: true,
+    capturePlaceholder: paymentCapturePlaceholder,
+  ),
   DemoRoutes.profile: SecureRouteConfig(
     appSwitcherMode: AppSwitcherProtectionMode.blur,
     blurIntensity: BlurIntensity.heavy,
@@ -38,7 +42,10 @@ const routePolicies = <String, SecureRouteConfig>{
 String describePolicy(SecureRouteConfig? config) {
   if (config == null) return 'No policy: nothing protected';
   final parts = [
-    if (config.captureProtection) 'Screenshots blocked',
+    if (config.captureProtection)
+      config.capturePlaceholder != null
+          ? 'Screenshots blocked (own message)'
+          : 'Screenshots blocked',
     if (config.appSwitcherMode != null)
       'App Switcher: ${config.appSwitcherMode!.name}',
   ];

@@ -122,6 +122,14 @@ class SecureScreenPrivacyPlugin :
 
     override fun isCaptureProtectionEnabled(): Boolean = captureProtectionOn
 
+    // Android has no way to show custom content in a screenshot or recording
+    // of a FLAG_SECURE window: screenshots are refused (or saved black) and
+    // recordings show black. The placeholder is accepted so the same Dart
+    // code runs on both platforms, and nothing changes.
+    override fun setCapturePlaceholder(placeholder: CapturePlaceholderMessage): Boolean = true
+
+    override fun clearCapturePlaceholder(): Boolean = true
+
     override fun enableAppSwitcherProtection(options: AppSwitcherOptionsMessage): Boolean =
         setAppSwitcherProtection(
             appSwitcherModeName(options.mode),

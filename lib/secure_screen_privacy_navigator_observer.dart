@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'secure_screen_privacy.dart';
+import 'src/capture_placeholder_controller.dart';
 
 /// A [NavigatorObserver] that applies capture protection and/or app switcher
 /// protection per route.
@@ -262,8 +263,13 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
     parts.sort((a, b) => a.$1.compareTo(b.$1));
     final capture = parts.any((part) => part.$2.captureProtection);
     SecureRouteConfig? switcher;
+    CapturePlaceholder? placeholder;
     for (final part in parts) {
       if (part.$2.appSwitcherMode != null) switcher = part.$2;
+      // The innermost protected route's own placeholder, if it sets one.
+      if (part.$2.captureProtection && part.$2.capturePlaceholder != null) {
+        placeholder = part.$2.capturePlaceholder;
+      }
     }
     return SecureRouteConfig(
       captureProtection: capture,
@@ -271,6 +277,7 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
       blurIntensity: switcher?.blurIntensity ?? BlurIntensity.ultraLight,
       color: switcher?.color ?? 0xFF000000,
       imageBackgroundColor: switcher?.imageBackgroundColor ?? 0xFF000000,
+      capturePlaceholder: placeholder,
     );
   }
 
@@ -320,6 +327,12 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
   }
 
   Future<void> _applyConfig(SecureRouteConfig config) async {
+    // Before turning protection on, so a capture never shows the previous
+    // route's placeholder. Without a route placeholder the app-wide one
+    // (SecureScreenPrivacy.setCapturePlaceholder) is used.
+    await CapturePlaceholderController.instance.setRoutePlaceholder(
+      config.captureProtection ? config.capturePlaceholder : null,
+    );
     await (config.captureProtection
         ? _plugin.enableCaptureProtection()
         : _plugin.disableCaptureProtection());

@@ -5,6 +5,7 @@ import 'package:secure_screen_privacy/secure_screen_privacy.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'background.dart';
+import 'placeholders.dart';
 import 'sensitive_card.dart';
 
 /// Manual protection controls: capture protection and App Switcher
@@ -20,6 +21,7 @@ class ProtectTab extends StatefulWidget {
 
 class ProtectTabState extends State<ProtectTab> {
   bool _captureProtection = false;
+  bool _captureMessage = true; // main.dart sets the placeholder at start
   bool _appSwitcherProtection = false;
   AppSwitcherProtectionMode _mode = AppSwitcherProtectionMode.blur;
   BlurIntensity _blurIntensity = BlurIntensity.ultraLight;
@@ -69,6 +71,15 @@ class ProtectTabState extends State<ProtectTab> {
       if (!ok) await syncFromNative();
     } on Exception {
       await syncFromNative();
+    }
+  }
+
+  Future<void> _setCaptureMessage(bool show) async {
+    setState(() => _captureMessage = show);
+    try {
+      await _plugin.setCapturePlaceholder(show ? appCapturePlaceholder : null);
+    } on Exception {
+      if (mounted) setState(() => _captureMessage = !show);
     }
   }
 
@@ -146,6 +157,17 @@ class ProtectTabState extends State<ProtectTab> {
                 ),
                 value: _captureProtection,
                 onChanged: _setCaptureProtection,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show a message in captures'),
+                subtitle: Text(
+                  _captureMessage
+                      ? 'iOS: "Nothing to see here" instead of black'
+                      : 'Plain black (Android is always black)',
+                ),
+                value: _captureMessage,
+                onChanged: _setCaptureMessage,
               ),
             ],
           ),

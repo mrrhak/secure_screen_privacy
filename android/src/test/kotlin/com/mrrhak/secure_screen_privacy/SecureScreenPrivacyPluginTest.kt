@@ -70,6 +70,26 @@ internal class SecureScreenPrivacyPluginTest {
     }
 
     @Test
+    fun capturePlaceholder_isAcceptedAndLeavesTheWindowAlone() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, mockWindow) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
+        Mockito.clearInvocations(mockWindow)
+
+        val placeholder = CapturePlaceholderMessage(
+            image = byteArrayOf(1, 2, 3),
+            scale = 3.0,
+            backgroundColor = 0xFF000000,
+        )
+        assertTrue(plugin.setCapturePlaceholder(placeholder))
+        assertTrue(plugin.clearCapturePlaceholder())
+
+        // Still protected, and the window flags were not touched.
+        assertTrue(plugin.isCaptureProtectionEnabled())
+        Mockito.verifyNoInteractions(mockWindow)
+    }
+
+    @Test
     fun onAttachedToActivity_reappliesFlagSecure_whenCaptureProtectionPreviouslyEnabled() {
         val plugin = SecureScreenPrivacyPlugin()
         attachActivity(plugin)

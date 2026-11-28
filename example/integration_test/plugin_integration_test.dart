@@ -6,6 +6,7 @@
 // For more information about Flutter integration tests, please see
 // https://flutter.dev/to/integration-testing
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -40,6 +41,36 @@ void main() {
 
     await plugin.disableCaptureProtection();
     expect(await plugin.isCaptureProtectionEnabled(), false);
+  });
+
+  testWidgets('setCapturePlaceholder draws and sends a placeholder', (
+    WidgetTester tester,
+  ) async {
+    final SecureScreenPrivacy plugin = SecureScreenPrivacy();
+    // Real drawing on the device, then the native call (iOS shows it,
+    // Android accepts it).
+    await tester.runAsync(() async {
+      expect(
+        await plugin.setCapturePlaceholder(
+          const CapturePlaceholder(
+            icon: IconData(0xe000),
+            text: 'Nothing to see here',
+          ),
+        ),
+        true,
+      );
+      expect(await plugin.enableCaptureProtection(), true);
+      expect(
+        await plugin.setCapturePlaceholder(
+          CapturePlaceholder.custom(
+            builder: (_) => const SizedBox(width: 80, height: 40),
+          ),
+        ),
+        true,
+      );
+      expect(await plugin.setCapturePlaceholder(null), true);
+      expect(await plugin.disableCaptureProtection(), true);
+    });
   });
 
   testWidgets(

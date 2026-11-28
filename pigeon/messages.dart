@@ -42,6 +42,25 @@ class AppSwitcherOptionsMessage {
   int imageBackgroundColor;
 }
 
+/// The picture shown in screenshots and screen recordings while capture
+/// protection is on (iOS only), drawn by Dart from a `CapturePlaceholder`.
+class CapturePlaceholderMessage {
+  CapturePlaceholderMessage({
+    required this.image,
+    required this.scale,
+    required this.backgroundColor,
+  });
+
+  /// PNG bytes of the centred content (icon, image and text).
+  Uint8List image;
+
+  /// Device pixels per point the PNG was drawn at.
+  double scale;
+
+  /// ARGB colour filling the rest of the screen.
+  int backgroundColor;
+}
+
 /// One screenshot, reported when it happens.
 class ScreenshotEventMessage {
   ScreenshotEventMessage({required this.timestampMillis});
@@ -75,6 +94,13 @@ abstract class SecureScreenPrivacyPluginApi {
   bool disableCaptureProtection();
 
   bool isCaptureProtectionEnabled();
+
+  /// Shows [placeholder] instead of black in screenshots and recordings.
+  /// Android accepts it and does nothing.
+  bool setCapturePlaceholder(CapturePlaceholderMessage placeholder);
+
+  /// Goes back to plain black in screenshots and recordings.
+  bool clearCapturePlaceholder();
 
   bool enableAppSwitcherProtection(AppSwitcherOptionsMessage options);
 

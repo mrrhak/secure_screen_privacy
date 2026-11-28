@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'app_switcher_protection_mode.dart';
@@ -55,6 +57,26 @@ abstract class SecureScreenPrivacyPlatform extends PlatformInterface {
   Future<bool> isCaptureProtectionEnabled() {
     throw UnimplementedError(
       'isCaptureProtectionEnabled() has not been implemented.',
+    );
+  }
+
+  /// Shows [image] (PNG, drawn at [scale] pixels per point) centred on
+  /// [backgroundColor] (ARGB) instead of black in screenshots and
+  /// recordings. See `SecureScreenPrivacy.setCapturePlaceholder`.
+  Future<bool> setCapturePlaceholder({
+    required Uint8List image,
+    required double scale,
+    required int backgroundColor,
+  }) {
+    throw UnimplementedError(
+      'setCapturePlaceholder() has not been implemented.',
+    );
+  }
+
+  /// Goes back to plain black in screenshots and recordings.
+  Future<bool> clearCapturePlaceholder() {
+    throw UnimplementedError(
+      'clearCapturePlaceholder() has not been implemented.',
     );
   }
 

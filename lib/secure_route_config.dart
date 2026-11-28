@@ -1,5 +1,6 @@
 import 'app_switcher_protection_mode.dart';
 import 'blur_intensity.dart';
+import 'capture_placeholder.dart';
 
 /// Configuration for a single route's protection policy, used by
 /// `SecureScreenPrivacyNavigatorObserver`.
@@ -13,6 +14,7 @@ class SecureRouteConfig {
     this.blurIntensity = BlurIntensity.ultraLight,
     this.color = 0xFF000000,
     this.imageBackgroundColor = 0xFF000000,
+    this.capturePlaceholder,
   });
 
   /// Whether screenshots and screen recording should be blocked on this route.
@@ -33,6 +35,12 @@ class SecureRouteConfig {
   /// ([AppSwitcherProtectionMode.imageBlur] shows the blur behind the image).
   final int imageBackgroundColor;
 
+  /// What screenshots and recordings show on this route while
+  /// [captureProtection] is on (iOS only), instead of the app-wide one from
+  /// `SecureScreenPrivacy.setCapturePlaceholder`. `null` uses the app-wide
+  /// one.
+  final CapturePlaceholder? capturePlaceholder;
+
   @override
   String toString() =>
       'SecureRouteConfig(captureProtection: $captureProtection, '
@@ -40,7 +48,8 @@ class SecureRouteConfig {
       'blurIntensity: ${blurIntensity.name}, '
       'color: 0x${color.toRadixString(16).toUpperCase()}, '
       'imageBackgroundColor: '
-      '0x${imageBackgroundColor.toRadixString(16).toUpperCase()})';
+      '0x${imageBackgroundColor.toRadixString(16).toUpperCase()}, '
+      'capturePlaceholder: $capturePlaceholder)';
 
   @override
   bool operator ==(Object other) =>
@@ -51,7 +60,8 @@ class SecureRouteConfig {
           appSwitcherMode == other.appSwitcherMode &&
           blurIntensity == other.blurIntensity &&
           color == other.color &&
-          imageBackgroundColor == other.imageBackgroundColor;
+          imageBackgroundColor == other.imageBackgroundColor &&
+          capturePlaceholder == other.capturePlaceholder;
 
   @override
   int get hashCode => Object.hash(
@@ -60,5 +70,6 @@ class SecureRouteConfig {
     blurIntensity,
     color,
     imageBackgroundColor,
+    capturePlaceholder,
   );
 }

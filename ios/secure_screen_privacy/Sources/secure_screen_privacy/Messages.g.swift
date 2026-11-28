@@ -254,6 +254,57 @@ struct AppSwitcherOptionsMessage: Hashable, CustomStringConvertible {
   }
 }
 
+/// The picture shown in screenshots and screen recordings while capture
+/// protection is on (iOS only), drawn by Dart from a `CapturePlaceholder`.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct CapturePlaceholderMessage: Hashable, CustomStringConvertible {
+  /// PNG bytes of the centred content (icon, image and text).
+  var image: FlutterStandardTypedData
+  /// Device pixels per point the PNG was drawn at.
+  var scale: Double
+  /// ARGB colour filling the rest of the screen.
+  var backgroundColor: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CapturePlaceholderMessage? {
+    let image = pigeonVar_list[0] as! FlutterStandardTypedData
+    let scale = pigeonVar_list[1] as! Double
+    let backgroundColor = pigeonVar_list[2] as! Int64
+
+    return CapturePlaceholderMessage(
+      image: image,
+      scale: scale,
+      backgroundColor: backgroundColor
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      image,
+      scale,
+      backgroundColor,
+    ]
+  }
+  static func == (lhs: CapturePlaceholderMessage, rhs: CapturePlaceholderMessage) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.image, rhs.image) && MessagesPigeonInternal.deepEquals(lhs.scale, rhs.scale) && MessagesPigeonInternal.deepEquals(lhs.backgroundColor, rhs.backgroundColor)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CapturePlaceholderMessage")
+    MessagesPigeonInternal.deepHash(value: image, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: scale, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: backgroundColor, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CapturePlaceholderMessage(image: \(String(describing: image)), scale: \(String(describing: scale)), backgroundColor: \(String(describing: backgroundColor)))"
+  }
+}
+
 /// One screenshot, reported when it happens.
 ///
 /// Generated class from Pigeon that represents data sent in messages.
@@ -354,8 +405,10 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
     case 131:
       return AppSwitcherOptionsMessage.fromList(self.readValue() as! [Any?])
     case 132:
-      return ScreenshotEventMessage.fromList(self.readValue() as! [Any?])
+      return CapturePlaceholderMessage.fromList(self.readValue() as! [Any?])
     case 133:
+      return ScreenshotEventMessage.fromList(self.readValue() as! [Any?])
+    case 134:
       return ScreenRecordingEventMessage.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -374,11 +427,14 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? AppSwitcherOptionsMessage {
       super.writeByte(131)
       super.writeValue(value.toList())
-    } else if let value = value as? ScreenshotEventMessage {
+    } else if let value = value as? CapturePlaceholderMessage {
       super.writeByte(132)
       super.writeValue(value.toList())
-    } else if let value = value as? ScreenRecordingEventMessage {
+    } else if let value = value as? ScreenshotEventMessage {
       super.writeByte(133)
+      super.writeValue(value.toList())
+    } else if let value = value as? ScreenRecordingEventMessage {
+      super.writeByte(134)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -411,6 +467,11 @@ protocol SecureScreenPrivacyPluginApi {
   func enableCaptureProtection() throws -> Bool
   func disableCaptureProtection() throws -> Bool
   func isCaptureProtectionEnabled() throws -> Bool
+  /// Shows [placeholder] instead of black in screenshots and recordings.
+  /// Android accepts it and does nothing.
+  func setCapturePlaceholder(placeholder: CapturePlaceholderMessage) throws -> Bool
+  /// Goes back to plain black in screenshots and recordings.
+  func clearCapturePlaceholder() throws -> Bool
   func enableAppSwitcherProtection(options: AppSwitcherOptionsMessage) throws -> Bool
   func disableAppSwitcherProtection() throws -> Bool
   func isAppSwitcherProtectionEnabled() throws -> Bool
@@ -474,6 +535,37 @@ class SecureScreenPrivacyPluginApiSetup {
       }
     } else {
       isCaptureProtectionEnabledChannel.setMessageHandler(nil)
+    }
+    /// Shows [placeholder] instead of black in screenshots and recordings.
+    /// Android accepts it and does nothing.
+    let setCapturePlaceholderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.setCapturePlaceholder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setCapturePlaceholderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let placeholderArg = args[0] as! CapturePlaceholderMessage
+        do {
+          let result = try api.setCapturePlaceholder(placeholder: placeholderArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setCapturePlaceholderChannel.setMessageHandler(nil)
+    }
+    /// Goes back to plain black in screenshots and recordings.
+    let clearCapturePlaceholderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.clearCapturePlaceholder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      clearCapturePlaceholderChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.clearCapturePlaceholder()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      clearCapturePlaceholderChannel.setMessageHandler(nil)
     }
     let enableAppSwitcherProtectionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.enableAppSwitcherProtection\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

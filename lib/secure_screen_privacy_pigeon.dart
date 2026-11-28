@@ -11,6 +11,7 @@ import 'src/messages.g.dart'
         AppSwitcherModeMessage,
         AppSwitcherOptionsMessage,
         BlurIntensityMessage,
+        CapturePlaceholderMessage,
         SecureScreenPrivacyPluginApi;
 
 /// An implementation of [SecureScreenPrivacyPlatform] that uses Pigeon, for
@@ -69,6 +70,24 @@ class PigeonSecureScreenPrivacy extends SecureScreenPrivacyPlatform {
   @override
   Future<bool> isCaptureProtectionEnabled() =>
       _hostApi.isCaptureProtectionEnabled();
+
+  @override
+  Future<bool> setCapturePlaceholder({
+    required Uint8List image,
+    required double scale,
+    required int backgroundColor,
+  }) {
+    return _hostApi.setCapturePlaceholder(
+      CapturePlaceholderMessage(
+        image: image,
+        scale: scale,
+        backgroundColor: backgroundColor,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> clearCapturePlaceholder() => _hostApi.clearCapturePlaceholder();
 
   @override
   Future<bool> enableAppSwitcherProtection(
