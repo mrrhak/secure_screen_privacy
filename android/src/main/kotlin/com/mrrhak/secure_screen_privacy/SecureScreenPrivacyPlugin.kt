@@ -67,6 +67,8 @@ class SecureScreenPrivacyPlugin :
     private var screenshotCaptureCallback: Activity.ScreenCaptureCallback? = null // API 34+ only
     private var screenshotContentObserver: ContentObserver? = null
     private val screenshotDeduper = ScreenshotEventDeduper()
+    // Which MediaStore observer is the live one (see ScreenshotObserverSessions).
+    private val screenshotSessions = ScreenshotObserverSessions()
 
     // Dedicated background thread so the MediaStore query in
     // handleMediaStoreChange() never runs on the main thread (disk IO);
@@ -304,12 +306,12 @@ class SecureScreenPrivacyPlugin :
 
     private fun registerScreenshotObserver() {
         if (screenshotContentObserver != null) return
-        screenshotDeduper.reset()
+        val session = screenshotSessions.start { screenshotDeduper.reset() }
         val thread = HandlerThread("secure_screen_privacy-screenshot-observer").apply { start() }
         screenshotObserverThread = thread
         val observer = object : ContentObserver(Handler(thread.looper)) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
-                handleMediaStoreChange(uri)
+                handleMediaStoreChange(uri, session)
             }
 
             // API 30+ delivers change flags; a delete is never a new
@@ -317,7 +319,7 @@ class SecureScreenPrivacyPlugin :
             // overload just calls onChange(selfChange, uri) per URI.)
             override fun onChange(selfChange: Boolean, uris: Collection<Uri>, flags: Int) {
                 if (!isMediaStoreChangeWorthChecking(flags)) return
-                uris.forEach { handleMediaStoreChange(it) }
+                uris.forEach { handleMediaStoreChange(it, session) }
             }
         }
         try {
@@ -331,20 +333,27 @@ class SecureScreenPrivacyPlugin :
             // No known device/OEM this has been observed on, but
             // registration is guarded defensively rather than crashing the
             // host app.
+            screenshotSessions.stop()
             thread.quitSafely()
             screenshotObserverThread = null
         }
     }
 
     private fun unregisterScreenshotObserver() {
+        screenshotSessions.stop()
         screenshotContentObserver?.let { appContext.contentResolver.unregisterContentObserver(it) }
         screenshotContentObserver = null
         screenshotObserverThread?.quitSafely()
         screenshotObserverThread = null
     }
 
-    // Runs on screenshotObserverThread, not main.
-    private fun handleMediaStoreChange(uri: Uri?) {
+    // Runs on the observer thread of [session], not main. quitSafely() lets
+    // that thread finish what it already queued, so after a quick stop and
+    // start (the app leaving and coming back) an old thread could still be
+    // running this next to the new one: both used the deduper at once, and
+    // a change from before the stop was reported after the start. Only the
+    // live session gets through now.
+    private fun handleMediaStoreChange(uri: Uri?, session: Long) {
         if (uri == null) return
         var displayName: String? = null
         var relativePathOrData: String? = null
@@ -380,24 +389,25 @@ class SecureScreenPrivacyPlugin :
             // that case.
         }
 
+        val now = System.currentTimeMillis()
         // A change queued just before the observer was stopped can still
         // run here; drop it, before the deduper so it doesn't open its window.
-        if (!isActivityStarted) return
-
-        val now = System.currentTimeMillis()
         // One screenshot produces several MediaStore notifications (Android
         // 10+ inserts the row as pending, then updates it once written), and
         // without a media permission the query above usually returns nothing,
         // so each of them would pass the fail-open filter - the deduper
         // collapses that burst into a single event.
-        if (shouldEmitScreenshotEvent(displayName, relativePathOrData, dateAddedMillis, now) &&
-            screenshotDeduper.shouldEmit(now)
-        ) {
+        val emit = screenshotSessions.ifLive(session) {
+            isActivityStarted &&
+                shouldEmitScreenshotEvent(displayName, relativePathOrData, dateAddedMillis, now) &&
+                screenshotDeduper.shouldEmit(now)
+        } == true
+        if (emit) {
             // Detection time, like the API 34+ path and iOS. DATE_ADDED is
             // only whole seconds, so it would read up to a second early.
             val payload = ScreenshotEventMessage(now)
             Handler(Looper.getMainLooper()).post {
-                screenshotEventSink?.success(payload)
+                if (screenshotSessions.isLive(session)) screenshotEventSink?.success(payload)
             }
         }
     }
@@ -800,6 +810,38 @@ internal class ScreenshotEventDeduper(private val windowMillis: Long = 1_500L) {
     fun reset() {
         lastEmittedMillis = null
     }
+}
+
+// Numbers each start of the MediaStore observer, so work left over from a
+// stopped one (its thread finishes its queue after quitSafely) can tell it
+// is stale and drop itself. ifLive runs its block under a lock, so the
+// deduper is never used by two observer threads at once. Framework-free so
+// it's unit-testable.
+internal class ScreenshotObserverSessions {
+    private var live: Long = 0
+    private var last: Long = 0
+
+    /** Starts a new session (running [onStart] under the lock) and returns its id. */
+    @Synchronized
+    fun start(onStart: () -> Unit = {}): Long {
+        last += 1
+        live = last
+        onStart()
+        return live
+    }
+
+    /** No session is live until the next [start]. */
+    @Synchronized
+    fun stop() {
+        live = 0
+    }
+
+    @Synchronized
+    fun isLive(session: Long): Boolean = session != 0L && session == live
+
+    /** Runs [block] under the lock if [session] is still live, else returns null. */
+    @Synchronized
+    fun <T> ifLive(session: Long, block: () -> T): T? = if (isLive(session)) block() else null
 }
 
 // ContentObserver change flags (API 30+): a delete is never a new

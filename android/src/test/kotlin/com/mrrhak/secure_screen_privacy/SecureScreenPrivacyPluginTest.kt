@@ -9,6 +9,7 @@ import org.mockito.Mockito
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /*
@@ -353,6 +354,63 @@ internal class SecureScreenPrivacyPluginTest {
     fun screenshotDetectionPathForSdkInt_belowApi34_usesMediaStoreObserver() {
         assertEquals(ScreenshotDetectionPath.MEDIA_STORE_OBSERVER, screenshotDetectionPathForSdkInt(33))
         assertEquals(ScreenshotDetectionPath.MEDIA_STORE_OBSERVER, screenshotDetectionPathForSdkInt(24))
+    }
+
+    @Test
+    fun screenshotObserverSessions_onlyTheLatestStartIsLive() {
+        val sessions = ScreenshotObserverSessions()
+        val first = sessions.start()
+        assertTrue(sessions.isLive(first))
+
+        sessions.stop()
+        val second = sessions.start()
+
+        // Work queued by the first observer's thread must drop itself.
+        assertFalse(sessions.isLive(first))
+        assertTrue(sessions.isLive(second))
+        assertNull(sessions.ifLive(first) { true })
+        assertEquals(true, sessions.ifLive(second) { true })
+    }
+
+    @Test
+    fun screenshotObserverSessions_nothingIsLiveAfterStop() {
+        val sessions = ScreenshotObserverSessions()
+        val session = sessions.start()
+        sessions.stop()
+
+        assertFalse(sessions.isLive(session))
+        assertFalse(sessions.isLive(0L))
+        assertNull(sessions.ifLive(session) { true })
+    }
+
+    @Test
+    fun screenshotObserverSessions_startRunsItsSetUpOnce() {
+        val sessions = ScreenshotObserverSessions()
+        var resets = 0
+        sessions.start { resets++ }
+        sessions.start { resets++ }
+        assertEquals(2, resets)
+    }
+
+    @Test
+    fun screenshotObserverSessions_twoThreadsNeverRunTheBlockAtOnce() {
+        val sessions = ScreenshotObserverSessions()
+        val session = sessions.start()
+        val inside = java.util.concurrent.atomic.AtomicInteger()
+        val overlaps = java.util.concurrent.atomic.AtomicInteger()
+        val threads = List(4) {
+            Thread {
+                repeat(2_000) {
+                    sessions.ifLive(session) {
+                        if (inside.incrementAndGet() > 1) overlaps.incrementAndGet()
+                        inside.decrementAndGet()
+                    }
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(0, overlaps.get())
     }
 
     @Test
