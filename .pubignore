@@ -24,6 +24,8 @@ cspell.json
 /android/src/test/
 
 # doc/screenshots ships: pubspec.yaml lists those images for pub.dev.
+# Their HTML design sources stay in the repo only.
+/design/
 
 # The example's platform runners aren't needed to read the example, and
 # README images load from GitHub.

@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.left{position:absolute;left:80px;top:150px;width:860px}
+.wide h1{font-size:76px}
+.step{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin:28px 0 12px}
+.step i{font-style:normal;width:30px;height:30px;border-radius:9px;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:15px;letter-spacing:0}
+.term{font-family:"SF Mono",Menlo,monospace;font-size:24px;background:#0B1024;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:20px 24px;color:#D6DCFF}
+.term .pr{color:var(--green)}
+.code pre{font-size:20px;line-height:1.55;padding:20px 24px}
+.right{position:absolute;right:80px;top:218px;width:500px;display:flex;flex-direction:column;gap:16px}
+.req{display:flex;align-items:center;gap:18px;padding:22px 24px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.req .ic{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.07);flex:none}
+.req .ic svg{width:30px;height:30px}
+.req .l{font-size:14px;color:var(--muted);font-weight:600;letter-spacing:1.2px;text-transform:uppercase}
+.req .v{font-size:28px;font-weight:800;margin-top:2px}
+.req .v small{font-size:18px;color:var(--muted);font-weight:600}
+.rtitle{font-size:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--cyan)}
+.perm{background:rgba(52,211,153,.08);border-color:rgba(52,211,153,.3)}
+.perm .v{font-size:22px}
+.strip{position:absolute;left:80px;right:80px;bottom:80px;display:flex;align-items:center;gap:18px;line-height:1.6;padding:22px 28px;border-radius:20px;background:linear-gradient(100deg,rgba(124,92,255,.16),rgba(34,211,238,.10));border:1px solid rgba(255,255,255,.12);font-size:20px}
+.strip .mono{color:var(--cyan);font-size:19px}
+.strip .tags{margin-left:auto;display:flex;gap:10px}
+.strip .tags span{font-size:15px;font-weight:600;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+</style></head><body>
+<div class="canvas wide">
+  <div class="head"><div data-brand></div><div data-badges></div></div>
+  <div class="left">
+    <span class="eyebrow">Quick start</span>
+    <h1>Private in <span class="grad">a minute</span></h1>
+    <div class="step"><i>1</i>Install</div>
+    <div class="term"><span class="pr">$</span> flutter pub add secure_screen_privacy</div>
+    <div class="step"><i>2</i>Protect</div>
+    <div class="code"><pre><span class="k">final</span> privacy = <span class="t">SecureScreenPrivacy</span>();
+
+<span class="k">await</span> privacy.<span class="f">enableCaptureProtection</span>();
+<span class="k">await</span> privacy.<span class="f">enableAppSwitcherProtection</span>(
+  <span class="t">AppSwitcherProtectionMode</span>.<span class="p">blur</span>,
+);</pre></div>
+  </div>
+  <div class="right">
+    <div class="rtitle">Requirements</div>
+    <div class="req"><div class="ic" data-icon="android"></div><div><div class="l">Android</div><div class="v">7.0+ <small>API 24</small></div></div></div>
+    <div class="req"><div class="ic" data-icon="apple"></div><div><div class="l">iOS</div><div class="v">15+</div></div></div>
+    <div class="req"><div class="ic"><svg viewBox="0 0 24 24"><path d="M14.3 2 4 12.3l3.2 3.2L20.7 2z" fill="#54C5F8"/><path d="M14.3 11.1 8.7 16.7l3.2 3.2 3.2-3.2-1.6-1.6 1.6-1.6 5.6-2.4z" fill="#29B6F6"/><path d="M11.9 19.9l3.2 3.2h5.6l-5.6-5.6z" fill="#01579B"/></svg></div><div><div class="l">Flutter</div><div class="v">3.38+</div></div></div>
+    <div class="req perm"><div class="ic" style="background:rgba(52,211,153,.14)" data-icon="shield"></div><div><div class="l" style="color:var(--green)">Permissions</div><div class="v">No permission prompts</div></div></div>
+  </div>
+  <div class="strip"><span><b>Only some screens?</b>&nbsp; Add <span class="mono">SecureScreenPrivacyNavigatorObserver</span><br>and a <span class="mono">SecureRouteConfig</span> per route.</span>
+    <div class="tags"><span>Navigator</span><span>go_router</span><span>auto_route</span></div></div>
+</div>
+<script src="common.js"></script></body></html>
