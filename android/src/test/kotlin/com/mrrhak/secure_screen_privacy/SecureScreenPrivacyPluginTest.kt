@@ -29,6 +29,30 @@ internal class SecureScreenPrivacyPluginTest {
     }
 
     @Test
+    fun reset_turnsOffWhatThePluginTurnedOn() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
+        plugin.enableAppSwitcherProtection(colorOptions())
+
+        assertTrue(plugin.reset())
+
+        assertFalse(plugin.isCaptureProtectionEnabled())
+        assertFalse(plugin.isAppSwitcherProtectionEnabled())
+        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun reset_withNothingOn_leavesTheAppsOwnFlagAlone() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+
+        assertTrue(plugin.reset())
+
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
+    }
+
+    @Test
     fun enableCaptureProtection_withNoActivity_isKeptAndAppliedOnAttach() {
         val plugin = SecureScreenPrivacyPlugin()
 
@@ -547,29 +571,5 @@ internal class SecureScreenPrivacyPluginTest {
         assertFalse(isOnScreenImportance(325)) // IMPORTANCE_TOP_SLEEPING (screen off)
         assertFalse(isOnScreenImportance(400)) // IMPORTANCE_CACHED
         assertFalse(isOnScreenImportance(1000)) // IMPORTANCE_GONE
-    }
-
-    @Test
-    fun reset_turnsOffWhatThePluginTurnedOn() {
-        val plugin = SecureScreenPrivacyPlugin()
-        val (_, window) = attachActivity(plugin)
-        plugin.enableCaptureProtection()
-        plugin.enableAppSwitcherProtection(colorOptions())
-
-        assertTrue(plugin.reset())
-
-        assertFalse(plugin.isCaptureProtectionEnabled())
-        assertFalse(plugin.isAppSwitcherProtectionEnabled())
-        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
-    }
-
-    @Test
-    fun reset_withNothingOn_leavesTheAppsOwnFlagAlone() {
-        val plugin = SecureScreenPrivacyPlugin()
-        val (_, window) = attachActivity(plugin)
-
-        assertTrue(plugin.reset())
-
-        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
     }
 }
