@@ -965,6 +965,35 @@ void main() {
       },
     );
 
+    test(
+      'navigations still apply while dropped observers are garbage collected',
+      () async {
+        final observer = SecureScreenPrivacyNavigatorObserver(
+          policies: {
+            '/wallet': const SecureRouteConfig(captureProtection: true),
+          },
+        );
+        // Observers an app drops are collected at any allocation, also while
+        // another observer combines the policies. That used to throw, and the
+        // navigation was then silently skipped (a few in a thousand).
+        var skipped = 0;
+        for (var i = 0; i < 5000; i++) {
+          for (var j = 0; j < 20; j++) {
+            SecureScreenPrivacyNavigatorObserver(
+              policies: {'/x': const SecureRouteConfig()},
+            );
+          }
+          fakePlatform.calls.clear();
+          observer.didPush(_fakeRoute('/wallet'), null);
+          await Future<void>.delayed(Duration.zero);
+          if (!fakePlatform.calls.contains('enableCaptureProtection')) {
+            skipped++;
+          }
+        }
+        expect(skipped, 0);
+      },
+    );
+
     test('route with neither set calls both disable methods', () async {
       final observer = SecureScreenPrivacyNavigatorObserver(
         policies: {'/home': const SecureRouteConfig()},

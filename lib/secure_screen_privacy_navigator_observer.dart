@@ -241,10 +241,12 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
   // wants it, and the app switcher settings of the innermost one that sets a
   // mode. With a single observer this is just [config].
   SecureRouteConfig _combined(SecureRouteConfig config) {
+    // Strong references first: the garbage collector can drop an observer
+    // at any allocation, so reading `ref.target` again later can give null.
+    final alive = [for (final ref in _observers) ?ref.target];
     _observers.removeWhere((ref) => ref.target == null);
     final parts = <(int, SecureRouteConfig)>[];
-    for (final ref in _observers) {
-      final observer = ref.target!;
+    for (final observer in alive) {
       final isSelf = identical(observer, this);
       final observerConfig = isSelf ? config : observer._currentConfig;
       if (observerConfig == null) continue;
