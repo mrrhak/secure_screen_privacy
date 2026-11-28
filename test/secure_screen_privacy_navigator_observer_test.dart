@@ -1076,6 +1076,36 @@ void main() {
         );
       },
     );
+
+    test('a failed platform call is reported and the rest of that navigation '
+        'still applies', () async {
+      final errors = <FlutterErrorDetails>[];
+      final onError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = onError);
+      final throwsOncePlatform = _ThrowsOncePlatform();
+      SecureScreenPrivacyPlatform.instance = throwsOncePlatform;
+
+      final observer = SecureScreenPrivacyNavigatorObserver(
+        policies: {
+          '/payment': const SecureRouteConfig(
+            captureProtection: true,
+            appSwitcherMode: AppSwitcherProtectionMode.blur,
+          ),
+        },
+      );
+
+      observer.didPush(_fakeRoute('/payment'), null);
+      await Future<void>.delayed(Duration.zero);
+
+      // enableCaptureProtection threw, but App Switcher protection of the
+      // same route still went on.
+      expect(throwsOncePlatform.calls, ['enableAppSwitcherProtection']);
+      expect(errors, hasLength(1));
+      expect(errors.single.exception, isA<PlatformException>());
+      expect(errors.single.library, 'secure_screen_privacy');
+      expect(errors.single.context.toString(), contains('capture protection'));
+    });
   });
 
   testWidgets(

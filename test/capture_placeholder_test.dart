@@ -339,6 +339,67 @@ void main() {
       ]);
     });
 
+    test(
+      'a route placeholder that fails to draw still turns protection on',
+      () async {
+        final errors = <FlutterErrorDetails>[];
+        final onError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = onError);
+        CapturePlaceholderController.reset(
+          renderer: (placeholder, brightness) async =>
+              throw StateError('bad image'),
+        );
+        final observer = SecureScreenPrivacyNavigatorObserver(
+          policies: {
+            '/pay': const SecureRouteConfig(
+              captureProtection: true,
+              capturePlaceholder: _pay,
+            ),
+          },
+        );
+
+        observer.didPush(_page('/pay'), null);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(platform.calls, ['enable']);
+        expect(errors, hasLength(1));
+        expect(errors.single.exception, isStateError);
+        expect(errors.single.library, 'secure_screen_privacy');
+        expect(
+          errors.single.context.toString(),
+          contains('the capture placeholder'),
+        );
+      },
+    );
+
+    test(
+      'an app-wide placeholder that fails to draw still turns protection on',
+      () async {
+        final errors = <FlutterErrorDetails>[];
+        final onError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = onError);
+        CapturePlaceholderController.reset(
+          renderer: (placeholder, brightness) async =>
+              throw StateError('bad image'),
+        );
+        await expectLater(
+          SecureScreenPrivacy().setCapturePlaceholder(_lock),
+          throwsStateError,
+        );
+        final observer = SecureScreenPrivacyNavigatorObserver(
+          policies: {'/pin': const SecureRouteConfig(captureProtection: true)},
+        );
+
+        observer.didPush(_page('/pin'), null);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(platform.calls, ['enable']);
+        expect(errors, hasLength(1));
+      },
+    );
+
     test('without any placeholder nothing extra is sent', () async {
       final observer = SecureScreenPrivacyNavigatorObserver(
         policies: {'/pay': const SecureRouteConfig(captureProtection: true)},
