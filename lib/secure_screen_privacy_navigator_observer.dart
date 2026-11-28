@@ -220,10 +220,11 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
     final name = route?.settings.name;
     final config = (name != null ? policies[name] : null) ?? defaultConfig;
     _currentConfig = config;
-    // catchError so a single failed platform call (e.g. a PlatformException)
-    // doesn't permanently wedge the chain - without it, _pending stays
-    // errored forever and every future navigation event's _applyConfig call
-    // would silently stop running.
+    // Each step of _applyConfig reports its own failure and carries on, so
+    // one failed call neither skips the rest of this navigation nor wedges
+    // the chain. The catchError is a last resort (e.g. _combined throwing):
+    // without it _pending stays errored and every later navigation would
+    // silently stop applying.
     //
     // This observer's own config is taken now, so quick navigations still
     // apply in order; the other observers' part is read when the step runs
@@ -233,7 +234,7 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
     _queued++;
     _pending = previous
         .then((_) => _applyConfig(_combined(config)))
-        .catchError((_) {})
+        .catchError((Object e, StackTrace s) => _report(e, s, 'a route policy'))
         .whenComplete(() => _queued--);
   }
 
@@ -328,25 +329,62 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
     return inside ? parentDepth + 1 : null;
   }
 
+  // Every step runs even when an earlier one fails. Before, a capture
+  // placeholder that failed to draw (a bad image, a throwing builder) threw
+  // here, so capture protection was never turned on for any protected route,
+  // and the error was swallowed. Failures now go to FlutterError.onError.
   Future<void> _applyConfig(SecureRouteConfig config) async {
     // Before turning protection on, so a capture never shows the previous
     // route's placeholder. Without a route placeholder the app-wide one
-    // (SecureScreenPrivacy.setCapturePlaceholder) is used.
-    await CapturePlaceholderController.instance.setRoutePlaceholder(
-      config.captureProtection ? config.capturePlaceholder : null,
+    // (SecureScreenPrivacy.setCapturePlaceholder) is used. If it can't be
+    // drawn, protection still goes on; captures keep showing what they
+    // showed before (the last placeholder sent, or black).
+    await _step(
+      'the capture placeholder',
+      () => CapturePlaceholderController.instance.setRoutePlaceholder(
+        config.captureProtection ? config.capturePlaceholder : null,
+      ),
     );
-    await (config.captureProtection
-        ? _plugin.enableCaptureProtection()
-        : _plugin.disableCaptureProtection());
+    await _step(
+      'capture protection',
+      () => config.captureProtection
+          ? _plugin.enableCaptureProtection()
+          : _plugin.disableCaptureProtection(),
+    );
 
     final mode = config.appSwitcherMode;
-    await (mode != null
-        ? _plugin.enableAppSwitcherProtection(
-            mode,
-            blurIntensity: config.blurIntensity,
-            color: config.color,
-            imageBackgroundColor: config.imageBackgroundColor,
-          )
-        : _plugin.disableAppSwitcherProtection());
+    await _step(
+      'App Switcher protection',
+      () => mode != null
+          ? _plugin.enableAppSwitcherProtection(
+              mode,
+              blurIntensity: config.blurIntensity,
+              color: config.color,
+              imageBackgroundColor: config.imageBackgroundColor,
+            )
+          : _plugin.disableAppSwitcherProtection(),
+    );
+  }
+
+  static Future<void> _step(
+    String what,
+    Future<Object?> Function() call,
+  ) async {
+    try {
+      await call();
+    } catch (error, stack) {
+      _report(error, stack, what);
+    }
+  }
+
+  static void _report(Object error, StackTrace stack, String what) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'secure_screen_privacy',
+        context: ErrorDescription('while the route observer applied $what'),
+      ),
+    );
   }
 }
