@@ -84,7 +84,8 @@ class SecureScreenPrivacy {
   ///
   /// **Android note:** Android can't show custom content in a screenshot or
   /// recording of a protected window. The placeholder is accepted (this
-  /// returns `true`) and screenshots stay blocked, recordings black.
+  /// returns `true`) but not drawn, and screenshots stay blocked, recordings
+  /// black.
   Future<bool> setCapturePlaceholder(CapturePlaceholder? placeholder) {
     return CapturePlaceholderController.instance.setAppPlaceholder(placeholder);
   }

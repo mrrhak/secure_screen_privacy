@@ -26,13 +26,27 @@ class CapturePlaceholderController with WidgetsBindingObserver {
 
   /// A fresh controller, so tests don't share state.
   @visibleForTesting
-  static void reset({CapturePlaceholderRenderer? renderer}) {
+  static void reset({
+    CapturePlaceholderRenderer? renderer,
+    TargetPlatform? platform,
+  }) {
     instance._stopWatchingBrightness();
     instance = CapturePlaceholderController._()
-      .._renderer = renderer ?? _renderForView;
+      .._renderer = renderer ?? _renderForView
+      .._platform = platform;
   }
 
   CapturePlaceholderRenderer _renderer = _renderForView;
+  // The platform to act for; null for the one the app runs on.
+  TargetPlatform? _platform;
+
+  // Android can't show anything custom in a capture of a secure window, and
+  // its native side ignores the picture. Before, the placeholder was still
+  // drawn there (an off-screen render and a PNG, again on every dark/light
+  // switch for a custom one) and sent for nothing, and a failed drawing was
+  // reported as an error. Now Android skips all of it.
+  bool get _skipsDrawing =>
+      (_platform ?? defaultTargetPlatform) == TargetPlatform.android;
 
   CapturePlaceholder? _app;
   CapturePlaceholder? _route;
@@ -55,13 +69,13 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   /// The placeholder used everywhere a route doesn't set its own.
   Future<bool> setAppPlaceholder(CapturePlaceholder? placeholder) {
     _app = placeholder;
-    return _sync();
+    return _skipsDrawing ? SynchronousFuture<bool>(true) : _sync();
   }
 
   /// The current route's own placeholder, or null to use the app-wide one.
   Future<bool> setRoutePlaceholder(CapturePlaceholder? placeholder) {
     _route = placeholder;
-    return _sync();
+    return _skipsDrawing ? SynchronousFuture<bool>(true) : _sync();
   }
 
   CapturePlaceholder? get _wanted => _route ?? _app;
