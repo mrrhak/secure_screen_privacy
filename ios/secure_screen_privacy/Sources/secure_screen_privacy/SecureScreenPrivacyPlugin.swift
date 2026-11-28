@@ -15,6 +15,13 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // to be active (that can be another window of the same app). A property so
   // tests can stand in for the registrar. nil falls back to activeWindow().
   var ownWindowProvider: () -> UIWindow? = { nil }
+  // This plugin's own Flutter view (the registrar's view controller's view),
+  // or nil when there is none. When it exists but is in no window (add-to-app:
+  // the Flutter screen was dismissed while its engine lives on), protection
+  // lets go of the window instead of falling back to the active one, which
+  // is then the host app's native screen. A property so tests can stand in.
+  var ownViewProvider: () -> UIView? = { nil }
+  private var ownWindowWatcher: OwnWindowWatcher?
   private var captureProtectionOn = false
 
   // Capture placeholder: what screenshots and recordings show instead of
@@ -61,6 +68,8 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     let messenger = registrar.messenger()
     let instance = SecureScreenPrivacyPlugin()
     instance.ownWindowProvider = { [weak registrar] in registrar?.viewController?.view.window }
+    instance.ownViewProvider = { [weak registrar] in registrar?.viewController?.view }
+    instance.watchOwnViewIfNeeded()
     SecureScreenPrivacyPluginApiSetup.setUp(binaryMessenger: messenger, api: instance)
     // Register both delegate styles so re-attachment fires regardless of
     // whether the host app is UIApplicationDelegate-only or UIScene-based
@@ -103,6 +112,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     shield?.release(by: self)
     shield = nil
     attachedWindow = nil
+    removeOwnWindowWatcher()
     captureProtectionOn = false
     appSwitcherProtectionOn = false
     appSwitcherMode = nil
@@ -321,15 +331,68 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   }
 
   // This engine's own window first; the active scene's key window only when
-  // the own window isn't known yet (no view controller, or its view isn't in
-  // a window yet). Re-run on every enable and become-active, so a fallback
-  // pick moves to the own window as soon as that window exists.
+  // there is no own view controller to go by. Re-run on every enable and
+  // become-active, so a fallback pick moves to the own window as soon as
+  // that window exists. When the own view exists but is in no window, there
+  // is nothing of this engine on screen to protect: nil. Before, that fell
+  // back to the active window too, so in add-to-app the host app's native
+  // screens stayed protected after the Flutter screen was dismissed.
   private func protectionTargetWindow() -> UIWindow? {
-    ownWindowProvider() ?? activeWindow()
+    watchOwnViewIfNeeded()
+    if let own = ownWindowProvider() { return own }
+    if ownViewProvider() != nil { return nil }
+    return activeWindow()
+  }
+
+  // A hidden view inside the own Flutter view tells us when that view moves
+  // to another window or out of every window (a Flutter screen presented and
+  // dismissed in add-to-app), which no app or scene lifecycle event reports.
+  func watchOwnViewIfNeeded() {
+    guard let view = ownViewProvider() else { return }
+    if let watcher = ownWindowWatcher, watcher.superview === view { return }
+    removeOwnWindowWatcher()
+    let watcher = OwnWindowWatcher(frame: .zero)
+    ownWindowWatcher = watcher
+    view.insertSubview(watcher, at: 0)
+    // Set after inserting: only later moves matter, and reacting to the
+    // insertion itself would re-enter this from attachWindowIfNeeded.
+    watcher.onWindowChange = { [weak self] in self?.ownWindowDidChange() }
+  }
+
+  // Silenced first: its own removal moves it out of the window, which would
+  // otherwise report a change and install a new watcher right away.
+  private func removeOwnWindowWatcher() {
+    ownWindowWatcher?.onWindowChange = nil
+    ownWindowWatcher?.removeFromSuperview()
+    ownWindowWatcher = nil
+  }
+
+  private func ownWindowDidChange() {
+    guard ownWindowProvider() != nil else {
+      releaseAttachedWindow()
+      return
+    }
+    guard captureProtectionOn else { return }
+    attachWindowIfNeeded()
+    if let attached = attachedWindow, overlays.object(forKey: attached) != nil { return }
+    setSecure(true)
+  }
+
+  // Lets go of the protected window (the protection state is kept, and
+  // applied again when the own view is back in a window).
+  private func releaseAttachedWindow() {
+    removePlaceholder()
+    shield?.release(by: self)
+    shield = nil
+    attachedWindow = nil
   }
 
   private func attachWindowIfNeeded() {
-    guard let window = protectionTargetWindow(), window !== attachedWindow else { return }
+    guard let window = protectionTargetWindow() else {
+      if ownViewProvider() != nil { releaseAttachedWindow() }
+      return
+    }
+    guard window !== attachedWindow else { return }
 
     // Leave the previous window (its layer goes back where it was once no
     // other engine protects it) and join, or set up, the new one's shield.
@@ -897,6 +960,25 @@ final class CapturePlaceholderView: UIView {
 // A hidden view inside the window that resizes with it and reports every
 // layout and safe area change, so the placeholder can follow rotation and
 // iPad resizing without polling.
+final class OwnWindowWatcher: UIView {
+  var onWindowChange: (() -> Void)?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isHidden = true
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    onWindowChange?()
+  }
+}
+
 final class PlaceholderLayoutProbe: UIView {
   var onLayout: (() -> Void)?
 

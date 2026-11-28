@@ -3,7 +3,9 @@ package com.mrrhak.secure_screen_privacy
 import android.app.Activity
 import android.view.Window
 import android.view.WindowManager
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.BinaryMessenger
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito
 import kotlin.test.Test
@@ -547,5 +549,122 @@ internal class SecureScreenPrivacyPluginTest {
         assertFalse(isOnScreenImportance(325)) // IMPORTANCE_TOP_SLEEPING (screen off)
         assertFalse(isOnScreenImportance(400)) // IMPORTANCE_CACHED
         assertFalse(isOnScreenImportance(1000)) // IMPORTANCE_GONE
+    }
+
+    // Add-to-app: two engines (two plugin instances) in one Activity.
+    private fun attachToSameActivity(plugin: SecureScreenPrivacyPlugin, activity: Activity) {
+        val binding = Mockito.mock(ActivityPluginBinding::class.java)
+        Mockito.`when`(binding.activity).thenReturn(activity)
+        plugin.onAttachedToActivity(binding)
+    }
+
+    @Test
+    fun twoEnginesOnOneWindow_oneDisabling_keepsTheOthersFlagSecure() {
+        val first = SecureScreenPrivacyPlugin()
+        val second = SecureScreenPrivacyPlugin()
+        val (activity, window) = attachActivity(first)
+        attachToSameActivity(second, activity)
+
+        first.enableCaptureProtection()
+        second.enableCaptureProtection()
+        first.disableCaptureProtection()
+        Mockito.verify(window, Mockito.never()).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+
+        second.disableCaptureProtection()
+        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun twoEnginesOnOneWindow_appSwitcherOfOne_keepsFlagWhenOtherDisablesCapture() {
+        val first = SecureScreenPrivacyPlugin()
+        val second = SecureScreenPrivacyPlugin()
+        val (activity, window) = attachActivity(first)
+        attachToSameActivity(second, activity)
+
+        first.enableAppSwitcherProtection(colorOptions())
+        second.disableCaptureProtection()
+        second.disableAppSwitcherProtection()
+        Mockito.verify(window, Mockito.never()).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun detachedFromActivity_whileProtected_clearsFlagAndReappliesOnNextActivity() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
+
+        plugin.onDetachedFromActivity()
+        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+        assertTrue(plugin.isCaptureProtectionEnabled())
+
+        val (_, nextWindow) = attachActivity(plugin)
+        Mockito.verify(nextWindow).addFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun detachedFromActivity_whileUnprotected_leavesTheHostsFlagAlone() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+
+        plugin.onDetachedFromActivity()
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
+    }
+
+    @Test
+    fun detachedFromActivity_whileAnotherEngineProtects_keepsFlag() {
+        val first = SecureScreenPrivacyPlugin()
+        val second = SecureScreenPrivacyPlugin()
+        val (activity, window) = attachActivity(first)
+        attachToSameActivity(second, activity)
+        first.enableCaptureProtection()
+        second.enableAppSwitcherProtection(colorOptions())
+
+        first.onDetachedFromActivity()
+        Mockito.verify(window, Mockito.never()).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+
+        second.onDetachedFromActivity()
+        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun configChangeDetach_keepsTheOldWindowsFlag() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
+
+        val newWindow = recreateActivity(plugin)
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
+        Mockito.verify(newWindow).addFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    private fun engineBinding(): FlutterPlugin.FlutterPluginBinding {
+        val binding = Mockito.mock(FlutterPlugin.FlutterPluginBinding::class.java)
+        Mockito.`when`(binding.binaryMessenger).thenReturn(Mockito.mock(BinaryMessenger::class.java))
+        return binding
+    }
+
+    @Test
+    fun detachedFromEngine_withActivityStillAttached_clearsFlag() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
+
+        plugin.onDetachedFromEngine(engineBinding())
+        Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun secureWindowOwners_wantedWhileAnyOwnerWantsIt() {
+        val owners = SecureWindowOwners<Any>()
+        val window = Any()
+        val a = Any()
+        val b = Any()
+
+        assertTrue(owners.update(window, a, true))
+        assertTrue(owners.update(window, b, true))
+        assertTrue(owners.update(window, a, false))
+        assertFalse(owners.update(window, b, false))
+        assertFalse(owners.update(window, a, false))
+        assertFalse(owners.update(Any(), a, false))
     }
 }

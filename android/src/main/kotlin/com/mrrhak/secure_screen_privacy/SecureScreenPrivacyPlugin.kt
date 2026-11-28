@@ -16,10 +16,13 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.TypedValue
+import android.view.Window
 import android.view.WindowManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.function.Consumer
 
 /** SecureScreenPrivacyPlugin */
@@ -498,18 +501,44 @@ class SecureScreenPrivacyPlugin :
     // instead would leave the screen unprotected with no later retry.
     private fun setCaptureProtection(enabled: Boolean): Boolean {
         captureProtectionOn = enabled
-        val window = activity?.window ?: return true
-        if (enabled) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else if (!appSwitcherProtectionOn) {
-            // Only clear the flag if app switcher protection isn't also
-            // relying on it - otherwise disabling capture protection alone
-            // would silently turn app switcher protection off too, even
-            // though appSwitcherProtectionOn would still report true.
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        // The flag stays on while app switcher protection also relies on it
+        // (see applyFlagSecure) - otherwise disabling capture protection
+        // alone would silently turn app switcher protection off too.
+        applyFlagSecure()
         updateTaskBackgroundColor()
         return true
+    }
+
+    private val wantsFlagSecure: Boolean
+        get() = captureProtectionOn || appSwitcherProtectionOn
+
+    // Sets FLAG_SECURE on the attached window while this plugin or any other
+    // plugin instance on the same window (one per engine: add-to-app with
+    // several engines in one Activity) wants it, and clears it only when none
+    // does. Before, each instance set and cleared the flag on its own, so one
+    // engine turning protection off removed another engine's protection.
+    private fun applyFlagSecure() {
+        val window = activity?.window ?: return
+        if (secureWindowOwners.update(window, this, wantsFlagSecure)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    // Called when the Activity is let go for good (onDetachedFromActivity,
+    // e.g. a FlutterFragment removed from a native Activity in add-to-app):
+    // the Activity lives on with native screens, so the flag and the card
+    // colour this plugin set must go with it unless another engine on the
+    // same window still wants them. Before, the native screens stayed
+    // unscreenshottable after Flutter was gone. The protection state is kept
+    // and applied again if an Activity attaches later.
+    private fun releaseActivityProtection() {
+        val window = activity?.window ?: return
+        val othersWant = secureWindowOwners.update(window, this, false)
+        if (!wantsFlagSecure || othersWant) return
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        updateTaskBackgroundColor(forceUnprotected = true)
     }
 
     // App switcher protection
@@ -549,7 +578,7 @@ class SecureScreenPrivacyPlugin :
         appSwitcherMode = mode
         appSwitcherColor = color
         appSwitcherImageBackgroundColor = imageBackgroundColor
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        applyFlagSecure()
         updateTaskBackgroundColor()
         return true
     }
@@ -559,9 +588,7 @@ class SecureScreenPrivacyPlugin :
         appSwitcherMode = null
         appSwitcherColor = null
         appSwitcherImageBackgroundColor = null
-        if (!captureProtectionOn) {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        applyFlagSecure() // stays on while capture protection relies on it
         updateTaskBackgroundColor()
         return true
     }
@@ -571,10 +598,10 @@ class SecureScreenPrivacyPlugin :
     // Flutter itself sets from MaterialApp.title/color, and only swaps the
     // background colour. Flutter resets the whole description whenever the
     // Title widget rebuilds, which is why this also runs on every pause.
-    private fun updateTaskBackgroundColor() {
+    private fun updateTaskBackgroundColor(forceUnprotected: Boolean = false) {
         if (!isTaskBackgroundColorSupported(Build.VERSION.SDK_INT)) return
         val act = activity ?: return
-        val isProtected = captureProtectionOn || appSwitcherProtectionOn
+        val isProtected = wantsFlagSecure && !forceUnprotected
         if (!isProtected && !hasSetTaskBackgroundColor) return
         val background = if (isProtected) {
             appSwitcherCardColor(
@@ -657,6 +684,9 @@ class SecureScreenPrivacyPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        // Safety net if onDetachedFromActivity never fired.
+        releaseActivityProtection()
+        activity = null
         SecureScreenPrivacyPluginApi.setUp(binding.binaryMessenger, null)
         screenshotEventChannel?.setStreamHandler(null)
         screenshotEventChannel = null
@@ -689,6 +719,9 @@ class SecureScreenPrivacyPlugin :
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
+        // The Activity is being recreated: drop this plugin's claim on the old
+        // window without clearing its flag, so its last frame stays protected.
+        activity?.window?.let { secureWindowOwners.update(it, this, false) }
         unregisterScreenshotCaptureCallback() // must run before activity = null below
         unregisterScreenRecordingCallbacks() // must run before activity = null below
         unregisterTaskColorCallbacks(activity)
@@ -707,6 +740,7 @@ class SecureScreenPrivacyPlugin :
     }
 
     override fun onDetachedFromActivity() {
+        releaseActivityProtection() // must run before activity = null below
         unregisterScreenshotCaptureCallback() // must run before activity = null below
         unregisterScreenRecordingCallbacks() // must run before activity = null below
         unregisterTaskColorCallbacks(activity)
@@ -715,11 +749,27 @@ class SecureScreenPrivacyPlugin :
     }
 
     private fun reapplyFlagSecureIfNeeded() {
-        if (captureProtectionOn || appSwitcherProtectionOn) {
-            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        if (wantsFlagSecure) applyFlagSecure()
     }
 }
+
+// Which plugin instances (one per engine) want FLAG_SECURE on each window.
+// Weak on both sides, so a gone window or plugin never stays alive here.
+internal class SecureWindowOwners<W : Any> {
+    private val owners = WeakHashMap<W, MutableSet<Any>>()
+
+    // Records whether [owner] wants the flag on [window] and returns whether
+    // anyone (it or another owner) still does.
+    @Synchronized
+    fun update(window: W, owner: Any, wants: Boolean): Boolean {
+        val set = owners.getOrPut(window) { Collections.newSetFromMap(WeakHashMap()) }
+        if (wants) set.add(owner) else set.remove(owner)
+        if (set.isEmpty()) owners.remove(window)
+        return set.isNotEmpty()
+    }
+}
+
+internal val secureWindowOwners = SecureWindowOwners<Window>()
 
 // Extracted as a pure, Android-framework-free function so it's directly
 // unit-testable without mocking ContentResolver/Cursor/HandlerThread for

@@ -813,6 +813,105 @@ class RunnerTests: XCTestCase {
     second.detach()
   }
 
+  // MARK: - Add-to-app: the Flutter screen leaving its window
+
+  // A stand-in for this engine's Flutter view, in [window] if given.
+  private func ownFlutterView(
+    for plugin: SecureScreenPrivacyPlugin, in window: UIWindow?
+  ) throws -> UIView {
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    if let window = window {
+      try XCTUnwrap(window.rootViewController?.view).addSubview(view)
+    }
+    plugin.ownViewProvider = { [weak view] in view }
+    plugin.ownWindowProvider = { [weak view] in view?.window }
+    return view
+  }
+
+  func testOwnViewLeavingItsWindow_letsGoOfThatWindow() throws {
+    let scene = try hostScene()
+    let window = makeVisibleWindow(in: scene)
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    let plugin = SecureScreenPrivacyPlugin()
+    let view = try ownFlutterView(for: plugin, in: window)
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 40, height: 20))
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertTrue(plugin.isProtecting(window))
+
+    view.removeFromSuperview()
+
+    XCTAssertFalse(plugin.isProtecting(window))
+    XCTAssertFalse(plugin.isWindowAttachedToSecureField)
+    XCTAssertTrue(window.layer.superlayer === rootLayer)
+    XCTAssertNil(plugin.placeholderLayer)
+    XCTAssertTrue(try plugin.isCaptureProtectionEnabled())
+
+    // Becoming active must not fall back to the (host's) active window.
+    plugin.sceneDidBecomeActive(scene)
+    XCTAssertFalse(plugin.isProtecting(window))
+    XCTAssertFalse(plugin.isWindowAttachedToSecureField)
+
+    // Shown again: protected again, placeholder back.
+    try XCTUnwrap(window.rootViewController?.view).addSubview(view)
+    XCTAssertTrue(plugin.isProtecting(window))
+    XCTAssertNotNil(plugin.placeholderLayer)
+    plugin.detach()
+  }
+
+  func testEnableWhileOwnViewIsInNoWindow_protectsItOnceShown() throws {
+    let (active, _) = try activeAndOwnWindows()
+    let plugin = SecureScreenPrivacyPlugin()
+    let view = try ownFlutterView(for: plugin, in: nil)
+
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertFalse(plugin.isProtecting(active))
+    XCTAssertFalse(plugin.isWindowAttachedToSecureField)
+
+    try XCTUnwrap(active.rootViewController?.view).addSubview(view)
+    XCTAssertTrue(plugin.isProtecting(active))
+    plugin.detach()
+  }
+
+  func testOwnViewMovingToAnotherWindow_movesProtectionWithIt() throws {
+    let (active, own) = try activeAndOwnWindows()
+    let plugin = SecureScreenPrivacyPlugin()
+    let view = try ownFlutterView(for: plugin, in: active)
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertTrue(plugin.isProtecting(active))
+
+    try XCTUnwrap(own.rootViewController?.view).addSubview(view)
+
+    XCTAssertTrue(plugin.isProtecting(own))
+    XCTAssertFalse(plugin.isProtecting(active))
+    plugin.detach()
+  }
+
+  func testOwnViewLeaving_withProtectionOff_staysOff() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    let view = try ownFlutterView(for: plugin, in: window)
+    _ = try plugin.enableCaptureProtection()
+    _ = try plugin.disableCaptureProtection()
+
+    view.removeFromSuperview()
+    try XCTUnwrap(window.rootViewController?.view).addSubview(view)
+
+    XCTAssertFalse(plugin.isProtecting(window))
+    plugin.detach()
+  }
+
+  func testDetach_removesTheOwnViewWatcher() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    let view = try ownFlutterView(for: plugin, in: window)
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertTrue(view.subviews.contains { $0 is OwnWindowWatcher })
+
+    plugin.detach()
+
+    XCTAssertFalse(view.subviews.contains { $0 is OwnWindowWatcher })
+  }
+
   private func drainMainQueue() {
     let delivered = expectation(description: "main queue drained")
     DispatchQueue.main.async { delivered.fulfill() }
