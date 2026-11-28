@@ -166,6 +166,66 @@ class AppSwitcherOptionsMessage {
   }
 }
 
+/// The picture shown in screenshots and screen recordings while capture
+/// protection is on (iOS only), drawn by Dart from a `CapturePlaceholder`.
+class CapturePlaceholderMessage {
+  CapturePlaceholderMessage({
+    required this.image,
+    required this.scale,
+    required this.backgroundColor,
+  });
+
+  /// PNG bytes of the centred content (icon, image and text).
+  Uint8List image;
+
+  /// Device pixels per point the PNG was drawn at.
+  double scale;
+
+  /// ARGB colour filling the rest of the screen.
+  int backgroundColor;
+
+  List<Object?> _toList() {
+    return <Object?>[image, scale, backgroundColor];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static CapturePlaceholderMessage decode(Object result) {
+    result as List<Object?>;
+    return CapturePlaceholderMessage(
+      image: result[0]! as Uint8List,
+      scale: result[1]! as double,
+      backgroundColor: result[2]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! CapturePlaceholderMessage ||
+        other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(image, other.image) &&
+        _deepEquals(scale, other.scale) &&
+        _deepEquals(backgroundColor, other.backgroundColor);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'CapturePlaceholderMessage(image: $image, scale: $scale, backgroundColor: $backgroundColor)';
+  }
+}
+
 /// One screenshot, reported when it happens.
 class ScreenshotEventMessage {
   ScreenshotEventMessage({required this.timestampMillis});
@@ -277,11 +337,14 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is AppSwitcherOptionsMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is ScreenshotEventMessage) {
+    } else if (value is CapturePlaceholderMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is ScreenRecordingEventMessage) {
+    } else if (value is ScreenshotEventMessage) {
       buffer.putUint8(133);
+      writeValue(buffer, value.encode());
+    } else if (value is ScreenRecordingEventMessage) {
+      buffer.putUint8(134);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -300,8 +363,10 @@ class _PigeonCodec extends StandardMessageCodec {
       case 131:
         return AppSwitcherOptionsMessage.decode(readValue(buffer)!);
       case 132:
-        return ScreenshotEventMessage.decode(readValue(buffer)!);
+        return CapturePlaceholderMessage.decode(readValue(buffer)!);
       case 133:
+        return ScreenshotEventMessage.decode(readValue(buffer)!);
+      case 134:
         return ScreenRecordingEventMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -389,6 +454,49 @@ class SecureScreenPrivacyPluginApi {
   Future<bool> isCaptureProtectionEnabled() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.isCaptureProtectionEnabled$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Shows [placeholder] instead of black in screenshots and recordings.
+  /// Android accepts it and does nothing.
+  Future<bool> setCapturePlaceholder(
+    CapturePlaceholderMessage placeholder,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.setCapturePlaceholder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[placeholder],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Goes back to plain black in screenshots and recordings.
+  Future<bool> clearCapturePlaceholder() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.clearCapturePlaceholder$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

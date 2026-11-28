@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secure_screen_privacy/secure_screen_privacy.dart';
 import 'package:secure_screen_privacy/secure_screen_privacy_platform_interface.dart';
@@ -18,6 +20,16 @@ class MockSecureScreenPrivacyPlatform
 
   @override
   Future<bool> isCaptureProtectionEnabled() => Future.value(true);
+
+  @override
+  Future<bool> setCapturePlaceholder({
+    required Uint8List image,
+    required double scale,
+    required int backgroundColor,
+  }) => Future.value(true);
+
+  @override
+  Future<bool> clearCapturePlaceholder() => Future.value(true);
 
   @override
   Future<bool> enableAppSwitcherProtection(
@@ -160,6 +172,15 @@ void main() {
       expect(platform.enableCaptureProtection, throwsUnimplementedError);
       expect(platform.disableCaptureProtection, throwsUnimplementedError);
       expect(platform.isCaptureProtectionEnabled, throwsUnimplementedError);
+      expect(
+        () => platform.setCapturePlaceholder(
+          image: Uint8List(0),
+          scale: 1,
+          backgroundColor: 0xFF000000,
+        ),
+        throwsUnimplementedError,
+      );
+      expect(platform.clearCapturePlaceholder, throwsUnimplementedError);
       expect(
         () => platform.enableAppSwitcherProtection(
           AppSwitcherProtectionMode.blur,

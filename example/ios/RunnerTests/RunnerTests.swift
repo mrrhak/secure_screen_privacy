@@ -184,6 +184,172 @@ class RunnerTests: XCTestCase {
     _ = try? plugin.disableCaptureProtection()
   }
 
+  // MARK: - Capture placeholder
+
+  private func placeholder(width: CGFloat, height: CGFloat, scale: Double = 1) -> CapturePlaceholderMessage {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let png = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+      .pngData { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      }
+    return CapturePlaceholderMessage(
+      image: FlutterStandardTypedData(bytes: png), scale: scale, backgroundColor: 0xFF102030)
+  }
+
+  // Same checks the device test made by eye: the placeholder sits under the
+  // secure field (so captures show it and the screen shows the app).
+  private func assertPlaceholderUnderSecureField(
+    _ plugin: SecureScreenPrivacyPlugin, file: StaticString = #filePath, line: UInt = #line
+  ) throws {
+    let layer = try XCTUnwrap(plugin.placeholderLayer, file: file, line: line)
+    let parent = try XCTUnwrap(plugin.secureFieldLayer.superlayer, file: file, line: line)
+    XCTAssertTrue(layer.superlayer === parent, file: file, line: line)
+    let sublayers = parent.sublayers ?? []
+    let placeholderIndex = try XCTUnwrap(sublayers.firstIndex { $0 === layer }, file: file, line: line)
+    let fieldIndex = try XCTUnwrap(
+      sublayers.firstIndex { $0 === plugin.secureFieldLayer }, file: file, line: line)
+    XCTAssertLessThan(placeholderIndex, fieldIndex, file: file, line: line)
+  }
+
+  func testCapturePlaceholder_setBeforeEnable_goesUnderTheSecureField() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+
+    XCTAssertTrue(try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50)))
+    XCTAssertNil(plugin.placeholderLayer) // nothing to put it in yet
+    _ = try plugin.enableCaptureProtection()
+
+    try assertPlaceholderUnderSecureField(plugin)
+    XCTAssertEqual(plugin.placeholderLayer?.backgroundColor.map { UIColor(cgColor: $0) },
+                   UIColor(red: 0x10 / 255.0, green: 0x20 / 255.0, blue: 0x30 / 255.0, alpha: 1))
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_setAfterEnable_isShownRightAway() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.enableCaptureProtection()
+
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50))
+
+    try assertPlaceholderUnderSecureField(plugin)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_isCentredInTheSafeArea() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 120, height: 60, scale: 2))
+    _ = try plugin.enableCaptureProtection()
+
+    let safe = window.bounds.inset(by: window.safeAreaInsets)
+    let frame = try XCTUnwrap(plugin.placeholderImageFrame)
+    XCTAssertEqual(frame.size, CGSize(width: 60, height: 30)) // 2x picture, in points
+    XCTAssertEqual(frame.midX, safe.midX, accuracy: 0.5)
+    XCTAssertEqual(frame.midY, safe.midY, accuracy: 0.5)
+    XCTAssertEqual(plugin.placeholderLayer?.bounds.size, window.bounds.size)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_tooBigShrinksToFit() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 4000, height: 2000))
+    _ = try plugin.enableCaptureProtection()
+
+    let safe = window.bounds.inset(by: window.safeAreaInsets)
+    let frame = try XCTUnwrap(plugin.placeholderImageFrame)
+    XCTAssertLessThanOrEqual(frame.width, safe.width + 0.5)
+    XCTAssertLessThanOrEqual(frame.height, safe.height + 0.5)
+    XCTAssertEqual(frame.width / frame.height, 2, accuracy: 0.01)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_followsTheWindowWhenItResizes() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50))
+    _ = try plugin.enableCaptureProtection()
+
+    // Like turning the phone: width and height swap.
+    let old = window.bounds.size
+    window.frame = CGRect(x: 0, y: 0, width: old.height, height: old.width)
+    window.layoutIfNeeded()
+
+    XCTAssertEqual(plugin.placeholderLayer?.bounds.size, window.bounds.size)
+    let safe = window.bounds.inset(by: window.safeAreaInsets)
+    let frame = try XCTUnwrap(plugin.placeholderImageFrame)
+    XCTAssertEqual(frame.midX, safe.midX, accuracy: 0.5)
+    XCTAssertEqual(frame.midY, safe.midY, accuracy: 0.5)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_clearRemovesIt() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50))
+    _ = try plugin.enableCaptureProtection()
+    let layer = try XCTUnwrap(plugin.placeholderLayer)
+
+    XCTAssertTrue(try plugin.clearCapturePlaceholder())
+
+    XCTAssertNil(plugin.placeholderLayer)
+    XCTAssertNil(layer.superlayer)
+    XCTAssertTrue(plugin.isProtecting(window)) // protection itself stays on
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_settingAnotherReplacesIt() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.enableCaptureProtection()
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50))
+    let first = try XCTUnwrap(plugin.placeholderLayer)
+
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 40, height: 40))
+
+    XCTAssertNil(first.superlayer)
+    XCTAssertEqual(plugin.placeholderImageFrame?.size, CGSize(width: 40, height: 40))
+    try assertPlaceholderUnderSecureField(plugin)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_movesWithProtectionToTheOwnWindow() throws {
+    let (active, own) = try activeAndOwnWindows()
+    let plugin = SecureScreenPrivacyPlugin()
+    var ownWindow: UIWindow? = nil
+    plugin.ownWindowProvider = { ownWindow }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 100, height: 50))
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertTrue(plugin.isProtecting(active))
+    let first = try XCTUnwrap(plugin.placeholderLayer)
+
+    ownWindow = own
+    plugin.sceneDidBecomeActive(try hostScene())
+
+    XCTAssertTrue(plugin.isProtecting(own))
+    XCTAssertNil(first.superlayer)
+    try assertPlaceholderUnderSecureField(plugin)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCapturePlaceholder_notAnImage_throws() throws {
+    let plugin = SecureScreenPrivacyPlugin()
+    let bad = CapturePlaceholderMessage(
+      image: FlutterStandardTypedData(bytes: Data([1, 2, 3])), scale: 1, backgroundColor: 0xFF000000)
+
+    XCTAssertThrowsError(try plugin.setCapturePlaceholder(placeholder: bad))
+  }
+
   // MARK: - Background snapshot with capture protection only
 
   // The snapshot iOS saves on entering the background was all black with

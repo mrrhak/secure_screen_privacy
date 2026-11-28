@@ -1,11 +1,14 @@
 import 'app_switcher_protection_mode.dart';
 import 'blur_intensity.dart';
+import 'capture_placeholder.dart';
 import 'screen_recording_event.dart';
 import 'screenshot_event.dart';
 import 'secure_screen_privacy_platform_interface.dart';
+import 'src/capture_placeholder_controller.dart';
 
 export 'app_switcher_protection_mode.dart';
 export 'blur_intensity.dart';
+export 'capture_placeholder.dart';
 export 'screen_recording_event.dart';
 export 'screenshot_event.dart';
 export 'secure_route_config.dart';
@@ -41,6 +44,8 @@ class SecureScreenPrivacy {
   /// is left out of screenshots and recordings. A call made before the screen
   /// is ready (at app start) is kept and applied as soon as it is. Returns
   /// `true` once the request is recorded.
+  ///
+  /// On iOS, [setCapturePlaceholder] shows a message instead of black.
   Future<bool> enableCaptureProtection() {
     return SecureScreenPrivacyPlatform.instance.enableCaptureProtection();
   }
@@ -52,6 +57,36 @@ class SecureScreenPrivacy {
   /// is recorded.
   Future<bool> disableCaptureProtection() {
     return SecureScreenPrivacyPlatform.instance.disableCaptureProtection();
+  }
+
+  /// Shows [placeholder] instead of plain black in screenshots and screen
+  /// recordings of the app while capture protection is on. Pass `null` to go
+  /// back to black.
+  ///
+  /// Set it once, for example in `main()` after
+  /// `WidgetsFlutterBinding.ensureInitialized()`; it stays until changed and
+  /// applies whenever capture protection is on, including protection turned
+  /// on by [SecureScreenPrivacyNavigatorObserver]. A route can show its own
+  /// with `SecureRouteConfig.capturePlaceholder`.
+  ///
+  /// ```dart
+  /// await SecureScreenPrivacy().setCapturePlaceholder(
+  ///   const CapturePlaceholder(
+  ///     icon: Icons.phonelink_erase,
+  ///     text: 'Nothing to see here',
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// The plugin draws the placeholder's content into a picture, and iOS
+  /// shows it centred in the safe area on its background colour, also after
+  /// the phone turns. On screen the app looks the same as before.
+  ///
+  /// **Android note:** Android can't show custom content in a screenshot or
+  /// recording of a protected window. The placeholder is accepted (this
+  /// returns `true`) and screenshots stay blocked, recordings black.
+  Future<bool> setCapturePlaceholder(CapturePlaceholder? placeholder) {
+    return CapturePlaceholderController.instance.setAppPlaceholder(placeholder);
   }
 
   /// Whether capture protection was last turned on with

@@ -280,6 +280,59 @@ data class AppSwitcherOptionsMessage (
 }
 
 /**
+ * The picture shown in screenshots and screen recordings while capture
+ * protection is on (iOS only), drawn by Dart from a `CapturePlaceholder`.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class CapturePlaceholderMessage (
+  /** PNG bytes of the centred content (icon, image and text). */
+  val image: ByteArray,
+  /** Device pixels per point the PNG was drawn at. */
+  val scale: Double,
+  /** ARGB colour filling the rest of the screen. */
+  val backgroundColor: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): CapturePlaceholderMessage {
+      val image = pigeonVar_list[0] as ByteArray
+      val scale = pigeonVar_list[1] as Double
+      val backgroundColor = pigeonVar_list[2] as Long
+      return CapturePlaceholderMessage(image, scale, backgroundColor)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      image,
+      scale,
+      backgroundColor,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as CapturePlaceholderMessage
+    return MessagesPigeonUtils.deepEquals(this.image, other.image) && MessagesPigeonUtils.deepEquals(this.scale, other.scale) && MessagesPigeonUtils.deepEquals(this.backgroundColor, other.backgroundColor)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.image)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.scale)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.backgroundColor)
+    return result
+  }
+  override fun toString(): String {
+    return "CapturePlaceholderMessage(image=${image.contentToString()}, scale=$scale, backgroundColor=$backgroundColor)"
+  }
+}
+
+/**
  * One screenshot, reported when it happens.
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -387,10 +440,15 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ScreenshotEventMessage.fromList(it)
+          CapturePlaceholderMessage.fromList(it)
         }
       }
       133.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ScreenshotEventMessage.fromList(it)
+        }
+      }
+      134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ScreenRecordingEventMessage.fromList(it)
         }
@@ -412,12 +470,16 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is ScreenshotEventMessage -> {
+      is CapturePlaceholderMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is ScreenRecordingEventMessage -> {
+      is ScreenshotEventMessage -> {
         stream.write(133)
+        writeValue(stream, value.toList())
+      }
+      is ScreenRecordingEventMessage -> {
+        stream.write(134)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -438,6 +500,13 @@ interface SecureScreenPrivacyPluginApi {
   fun enableCaptureProtection(): Boolean
   fun disableCaptureProtection(): Boolean
   fun isCaptureProtectionEnabled(): Boolean
+  /**
+   * Shows [placeholder] instead of black in screenshots and recordings.
+   * Android accepts it and does nothing.
+   */
+  fun setCapturePlaceholder(placeholder: CapturePlaceholderMessage): Boolean
+  /** Goes back to plain black in screenshots and recordings. */
+  fun clearCapturePlaceholder(): Boolean
   fun enableAppSwitcherProtection(options: AppSwitcherOptionsMessage): Boolean
   fun disableAppSwitcherProtection(): Boolean
   fun isAppSwitcherProtectionEnabled(): Boolean
@@ -502,6 +571,38 @@ interface SecureScreenPrivacyPluginApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.isCaptureProtectionEnabled())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.setCapturePlaceholder$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val placeholderArg = args[0] as CapturePlaceholderMessage
+            val wrapped: List<Any?> = try {
+              listOf(api.setCapturePlaceholder(placeholderArg))
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.clearCapturePlaceholder$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.clearCapturePlaceholder())
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)
             }

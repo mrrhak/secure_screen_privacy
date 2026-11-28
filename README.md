@@ -101,6 +101,8 @@
 ## 🧩 Features
 
 - Block screenshots and screen recording of your app
+- Show your own message (an icon or image, text, or any widget) instead of
+  black in screenshots and recordings (iOS)
 - Hide your app in the App Switcher with a blur, a solid color, an image, or
   an image over a blur (iOS), or a plain card in your color (Android)
 - Turn protection on and off per route, including dialogs, bottom sheets,
@@ -115,6 +117,7 @@
 | --- | --- | --- |
 | Block screenshots | ✅ | ✅ |
 | Block screen recording | ✅ | ✅ |
+| Your own message in screenshots and recordings | ❌ stays black | ✅ |
 | App Switcher: hide content | ✅ | ✅ |
 | App Switcher: blur and image | ❌ plain card ([details](#app-switcher-modes-on-ios-and-android)) | ✅ |
 | App Switcher: card color | ✅ Android 13+ | — |
@@ -182,6 +185,52 @@ final isOn = await privacy.isCaptureProtectionEnabled();
 ```
 
 Screenshots and recordings of your app come out blank while it's on.
+
+### Show a message instead of black (iOS)
+
+Set a placeholder once, for example in `main()`. While capture protection is
+on, screenshots and recordings show it instead of plain black. On screen your
+app looks the same as before.
+
+```dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SecureScreenPrivacy().setCapturePlaceholder(
+    const CapturePlaceholder(
+      icon: Icons.phonelink_erase, // or image: AssetImage('assets/logo.png')
+      text: 'Nothing to see here',
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.grey, // icon and text colour
+      textStyle: TextStyle(fontSize: 18),
+      iconSize: 64,
+    ),
+  );
+  runApp(const MyApp());
+}
+```
+
+For full control, build any widget. It is drawn again when the system
+switches between light and dark mode:
+
+```dart
+await privacy.setCapturePlaceholder(
+  CapturePlaceholder.custom(
+    backgroundColor: Colors.black,
+    builder: (context) => const MyLockedMessage(),
+  ),
+);
+```
+
+- The plugin draws the content into a picture once, and iOS shows it centred
+  in the safe area on the background colour, also after the phone turns. It
+  is a still picture: animations don't play in it.
+- A route can show its own with `SecureRouteConfig(captureProtection: true,
+  capturePlaceholder: ...)`; other routes use the one set here.
+- Pass `null` to go back to black.
+- **Android** can't show anything custom there: the call is accepted and
+  returns `true`, screenshots stay blocked and recordings stay black.
+- Your app's background must be opaque (Flutter's default), or the message
+  shows through on screen too.
 
 ### Hide the app in the App Switcher
 

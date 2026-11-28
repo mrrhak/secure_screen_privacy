@@ -3,10 +3,14 @@ import 'package:secure_screen_privacy/secure_screen_privacy.dart';
 
 import 'src/background.dart';
 import 'src/detect_tab.dart';
+import 'src/placeholders.dart';
 import 'src/protect_tab.dart';
 import 'src/routes_tab.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // What screenshots and recordings show instead of black (iOS only).
+  await SecureScreenPrivacy().setCapturePlaceholder(appCapturePlaceholder);
   runApp(const MyApp());
 }
 

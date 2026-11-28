@@ -321,7 +321,7 @@ void main() {
         config.toString(),
         'SecureRouteConfig(captureProtection: true, appSwitcherMode: color, '
         'blurIntensity: ultraLight, color: 0xFF2196F3, '
-        'imageBackgroundColor: 0xFF000000)',
+        'imageBackgroundColor: 0xFF000000, capturePlaceholder: null)',
       );
     });
   });

@@ -1,0 +1,201 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+import '../capture_placeholder.dart';
+
+/// The centred content of a [CapturePlaceholder], drawn as a PNG.
+@immutable
+class RenderedCapturePlaceholder {
+  const RenderedCapturePlaceholder(this.png, this.scale);
+
+  /// PNG bytes, `scale` device pixels per logical pixel.
+  final Uint8List png;
+  final double scale;
+}
+
+/// Draws [placeholder]'s content (not its background) into a PNG, off
+/// screen, the way it would look in [view] with [brightness].
+Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
+  CapturePlaceholder placeholder, {
+  required ui.FlutterView view,
+  required Brightness brightness,
+}) async {
+  final pixelRatio = view.devicePixelRatio > 0 ? view.devicePixelRatio : 3.0;
+  final screen = view.physicalSize / pixelRatio;
+  // The shorter side, so the same picture fits when the phone turns. Before
+  // the first frame the size can still be zero.
+  final side = screen.isEmpty ? 360.0 : math.min(screen.width, screen.height);
+  final box = Size.square(side);
+
+  ui.Image? loadedImage;
+  final imageProvider = placeholder.image;
+  if (imageProvider != null) {
+    loadedImage = await _load(
+      imageProvider,
+      ImageConfiguration(devicePixelRatio: pixelRatio),
+    );
+  }
+
+  try {
+    final mediaQuery = MediaQueryData.fromView(view).copyWith(
+      size: box,
+      platformBrightness: brightness,
+      padding: EdgeInsets.zero,
+    );
+    final content = MediaQuery(
+      data: mediaQuery,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: DefaultTextStyle(
+          style: TextStyle(
+            color: placeholder.foregroundColor,
+            fontSize: 18,
+          ).merge(placeholder.textStyle),
+          textAlign: TextAlign.center,
+          child: IconTheme(
+            data: IconThemeData(
+              color: placeholder.foregroundColor,
+              size: placeholder.iconSize,
+            ),
+            child: _content(placeholder, loadedImage),
+          ),
+        ),
+      ),
+    );
+    return await _draw(content, view: view, box: box, pixelRatio: pixelRatio);
+  } finally {
+    loadedImage?.dispose();
+  }
+}
+
+Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
+  final builder = placeholder.builder;
+  if (builder != null) return Builder(builder: builder);
+  final picture = image != null
+      ? RawImage(
+          image: image,
+          width: placeholder.iconSize,
+          height: placeholder.iconSize,
+          fit: BoxFit.contain,
+        )
+      : placeholder.icon != null
+      ? Icon(placeholder.icon)
+      : null;
+  final text = placeholder.text;
+  return Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?picture,
+        if (picture != null && text != null)
+          SizedBox(height: placeholder.spacing),
+        if (text != null) Text(text),
+      ],
+    ),
+  );
+}
+
+Future<ui.Image> _load(ImageProvider provider, ImageConfiguration config) {
+  final completer = Completer<ui.Image>();
+  final stream = provider.resolve(config);
+  late final ImageStreamListener listener;
+  listener = ImageStreamListener(
+    (info, _) {
+      stream.removeListener(listener);
+      if (!completer.isCompleted) completer.complete(info.image);
+    },
+    onError: (error, stackTrace) {
+      stream.removeListener(listener);
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+    },
+  );
+  stream.addListener(listener);
+  return completer.future;
+}
+
+// Lays out and paints [content] in its own render tree, never shown on
+// screen, inside a [box]-sized area, and returns just the content's pixels.
+Future<RenderedCapturePlaceholder> _draw(
+  Widget content, {
+  required ui.FlutterView view,
+  required Size box,
+  required double pixelRatio,
+}) async {
+  final boundary = RenderRepaintBoundary();
+  final renderView = RenderView(
+    view: view,
+    child: RenderPositionedBox(child: boundary),
+    configuration: ViewConfiguration(
+      logicalConstraints: BoxConstraints.tight(box),
+      physicalConstraints: BoxConstraints.tight(box * pixelRatio),
+      devicePixelRatio: pixelRatio,
+    ),
+  );
+  final pipelineOwner = PipelineOwner()..rootNode = renderView;
+  renderView.prepareInitialFrame();
+
+  var dirty = false;
+  final buildOwner = BuildOwner(
+    focusManager: FocusManager(),
+    onBuildScheduled: () => dirty = true,
+  );
+  final root = RenderObjectToWidgetAdapter<RenderBox>(
+    container: boundary,
+    child: content,
+  ).attachToRenderTree(buildOwner);
+
+  try {
+    buildOwner
+      ..buildScope(root)
+      ..finalizeTree();
+
+    // Give images inside a custom widget a moment to load, then rebuild so
+    // they are in the picture.
+    final imageCache = PaintingBinding.instance.imageCache;
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    await Future<void>.delayed(Duration.zero);
+    while (imageCache.pendingImageCount > 0 &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    if (dirty) {
+      buildOwner
+        ..buildScope(root)
+        ..finalizeTree();
+    }
+
+    pipelineOwner
+      ..flushLayout()
+      ..flushCompositingBits()
+      ..flushPaint();
+
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) {
+        throw StateError('Could not encode the capture placeholder as PNG.');
+      }
+      return RenderedCapturePlaceholder(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        pixelRatio,
+      );
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    // Unmount the widgets so their state (image streams, listeners) is freed.
+    RenderObjectToWidgetAdapter<RenderBox>(
+      container: boundary,
+    ).attachToRenderTree(buildOwner, root);
+    buildOwner.finalizeTree();
+    renderView.child = null;
+    pipelineOwner.rootNode = null;
+    pipelineOwner.dispose();
+  }
+}

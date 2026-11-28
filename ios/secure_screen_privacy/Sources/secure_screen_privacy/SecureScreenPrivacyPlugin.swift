@@ -16,6 +16,13 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   var ownWindowProvider: () -> UIWindow? = { nil }
   private var captureProtectionOn = false
 
+  // Capture placeholder: what screenshots and recordings show instead of
+  // black while capture protection is on (see installPlaceholder()).
+  private var placeholderImage: UIImage?
+  private var placeholderBackground: UIColor = .black
+  private var placeholderView: CapturePlaceholderView?
+  private var placeholderProbe: PlaceholderLayoutProbe?
+
   // App switcher protection state.
   private var appSwitcherMode: String?
   // Where image/imageBlur modes get their picture. A property (not a direct
@@ -89,6 +96,28 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   func isCaptureProtectionEnabled() throws -> Bool {
     captureProtectionOn
+  }
+
+  func setCapturePlaceholder(placeholder: CapturePlaceholderMessage) throws -> Bool {
+    guard
+      let image = UIImage(
+        data: placeholder.image.data, scale: CGFloat(max(placeholder.scale, 1)))
+    else {
+      throw PigeonError(
+        code: "invalid-placeholder", message: "The capture placeholder image is not a valid PNG.",
+        details: nil)
+    }
+    placeholderImage = image
+    placeholderBackground = SecureScreenPrivacyPlugin.color(
+      fromARGB: NSNumber(value: placeholder.backgroundColor))
+    installPlaceholder()
+    return true
+  }
+
+  func clearCapturePlaceholder() throws -> Bool {
+    placeholderImage = nil
+    removePlaceholder()
+    return true
   }
 
   func enableAppSwitcherProtection(options: AppSwitcherOptionsMessage) throws -> Bool {
@@ -309,6 +338,56 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     screenPreventField = UITextField() // fresh field avoids stale layer state
     configurePrevention(window: window)
     attachedWindow = window
+    installPlaceholder()
+  }
+
+  // MARK: - Capture placeholder
+  //
+  // The placeholder goes in the window's parent layer, just under the secure
+  // field (which holds the window). On screen the opaque window covers it.
+  // Screenshots and recordings leave out everything inside the secure field,
+  // so they show the placeholder instead of black. Checked on a real iPhone
+  // for screenshots, recordings and rotation.
+  //
+  // Its layer is not in any view hierarchy, so nothing tells it when the
+  // window turns or resizes. A hidden probe view inside the window does:
+  // it resizes with the window and reports layout and safe area changes.
+
+  private func installPlaceholder() {
+    removePlaceholder()
+    guard let image = placeholderImage, let window = attachedWindow,
+      let rootLayer = screenPreventField.layer.superlayer
+    else { return }
+
+    let view = CapturePlaceholderView(image: image, background: placeholderBackground)
+    rootLayer.insertSublayer(view.layer, below: screenPreventField.layer)
+    placeholderView = view
+
+    let probe = PlaceholderLayoutProbe(frame: window.bounds)
+    probe.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    probe.isUserInteractionEnabled = false
+    probe.isHidden = true
+    probe.onLayout = { [weak self] in self?.layoutPlaceholder() }
+    window.insertSubview(probe, at: 0)
+    placeholderProbe = probe
+
+    layoutPlaceholder()
+  }
+
+  private func removePlaceholder() {
+    placeholderView?.layer.removeFromSuperlayer()
+    placeholderView = nil
+    placeholderProbe?.removeFromSuperview()
+    placeholderProbe = nil
+  }
+
+  private func layoutPlaceholder() {
+    guard let view = placeholderView, let window = attachedWindow,
+      let rootLayer = view.layer.superlayer
+    else { return }
+    view.layout(
+      frame: window.layer.convert(window.layer.bounds, to: rootLayer),
+      safeArea: window.bounds.inset(by: window.safeAreaInsets))
   }
 
   // The requested state is always recorded, even when no window can be
@@ -683,6 +762,61 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   func hasOverlay(on window: UIWindow) -> Bool {
     overlays.object(forKey: window) != nil
+  }
+
+  // Test-only views of the capture placeholder.
+  var placeholderLayer: CALayer? { placeholderView?.layer }
+  var placeholderImageFrame: CGRect? { placeholderView?.imageView.frame }
+  var secureFieldLayer: CALayer { screenPreventField.layer }
+}
+
+// What screenshots and recordings show while capture protection is on: the
+// background colour with the picture Dart drew centred in the safe area,
+// shrunk to fit when it is bigger than that area (never enlarged).
+final class CapturePlaceholderView: UIView {
+  let imageView = UIImageView()
+
+  init(image: UIImage, background: UIColor) {
+    super.init(frame: .zero)
+    backgroundColor = background
+    imageView.image = image
+    imageView.contentMode = .scaleAspectFit
+    addSubview(imageView)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  /// [frame] is where the window sits in the parent layer; [safeArea] is the
+  /// window's safe area in window coordinates.
+  func layout(frame newFrame: CGRect, safeArea: CGRect) {
+    frame = newFrame
+    let area = safeArea.isEmpty ? bounds : safeArea
+    var size = imageView.image?.size ?? .zero
+    if size.width > 0, size.height > 0, area.width > 0, area.height > 0 {
+      let shrink = min(1, area.width / size.width, area.height / size.height)
+      size = CGSize(width: size.width * shrink, height: size.height * shrink)
+    }
+    imageView.frame = CGRect(
+      x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+      width: size.width, height: size.height)
+  }
+}
+
+// A hidden view inside the window that resizes with it and reports every
+// layout and safe area change, so the placeholder can follow rotation and
+// iPad resizing without polling.
+final class PlaceholderLayoutProbe: UIView {
+  var onLayout: (() -> Void)?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    onLayout?()
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    onLayout?()
   }
 }
 

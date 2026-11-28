@@ -9,6 +9,11 @@ First release. One API for screen privacy on Android and iOS.
 - **Block screenshots and screen recording:** `enableCaptureProtection`,
   `disableCaptureProtection` and `isCaptureProtectionEnabled`. Screenshots and
   recordings of the app come out blank.
+- **Your own message in screenshots and recordings (iOS):**
+  `setCapturePlaceholder` with a `CapturePlaceholder` (icon or image, text,
+  colours, text style) or `CapturePlaceholder.custom` (any widget) shows it
+  instead of black while capture protection is on. Per route with
+  `SecureRouteConfig.capturePlaceholder`. Android accepts it and stays black.
 - **Hide the app in the App Switcher:** `enableAppSwitcherProtection`,
   `disableAppSwitcherProtection` and `isAppSwitcherProtectionEnabled`, with
   four `AppSwitcherProtectionMode`s: `blur`, `color`, `image` and `imageBlur`.
