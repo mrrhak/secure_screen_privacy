@@ -722,6 +722,97 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(events.first?.isRecording, scene.screen.isCaptured)
   }
 
+  // MARK: - Engine detach and engines sharing a window (add-to-app)
+
+  func testDetach_putsTheWindowBackAndStopsEverything() throws {
+    let scene = try hostScene()
+    let window = makeVisibleWindow(in: scene)
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 40, height: 20))
+    _ = try plugin.enableCaptureProtection()
+    _ = try plugin.enableAppSwitcherProtection(options: options(.color))
+    plugin.sceneWillResignActive(scene)
+    var screenshots = 0
+    plugin.handleScreenshotListen { _ in screenshots += 1 }
+    XCTAssertTrue(window.layer.superlayer !== rootLayer)
+    XCTAssertNotNil(plugin.placeholderLayer)
+    XCTAssertTrue(plugin.hasOverlay(on: window))
+
+    plugin.detach()
+
+    XCTAssertTrue(window.layer.superlayer === rootLayer)
+    XCTAssertFalse(plugin.isProtecting(window))
+    XCTAssertFalse(plugin.isWindowAttachedToSecureField)
+    XCTAssertNil(plugin.placeholderLayer)
+    XCTAssertFalse(plugin.hasOverlay(on: window))
+    XCTAssertFalse(try plugin.isCaptureProtectionEnabled())
+    XCTAssertFalse(try plugin.isAppSwitcherProtectionEnabled())
+    XCTAssertEqual(SecureWindowShield.userCount(for: window), 0)
+    NotificationCenter.default.post(
+      name: UIApplication.userDidTakeScreenshotNotification, object: UIApplication.shared)
+    drainMainQueue()
+    XCTAssertEqual(screenshots, 0)
+  }
+
+  func testTwoEnginesInOneWindow_shareOneSecureField() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    let first = SecureScreenPrivacyPlugin()
+    let second = SecureScreenPrivacyPlugin()
+    first.ownWindowProvider = { window }
+    second.ownWindowProvider = { window }
+
+    _ = try first.enableCaptureProtection()
+    _ = try second.enableCaptureProtection()
+
+    XCTAssertTrue(first.secureFieldLayer === second.secureFieldLayer)
+    XCTAssertTrue(first.secureFieldLayer.superlayer === rootLayer)
+    XCTAssertEqual(SecureWindowShield.userCount(for: window), 2)
+    second.detach()
+    first.detach()
+  }
+
+  func testTwoEnginesInOneWindow_oneLeaving_keepsTheOtherProtected() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    let first = SecureScreenPrivacyPlugin()
+    let second = SecureScreenPrivacyPlugin()
+    first.ownWindowProvider = { window }
+    second.ownWindowProvider = { window }
+    _ = try first.enableCaptureProtection()
+    _ = try second.enableCaptureProtection()
+
+    first.detach()
+
+    XCTAssertTrue(second.isProtecting(window))
+    XCTAssertTrue(second.secureFieldLayer.superlayer === rootLayer)
+    XCTAssertTrue(window.layer.superlayer !== rootLayer)
+
+    second.detach()
+
+    XCTAssertTrue(window.layer.superlayer === rootLayer)
+  }
+
+  func testTwoEnginesInOneWindow_oneTurningProtectionOff_keepsTheOtherOn() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let first = SecureScreenPrivacyPlugin()
+    let second = SecureScreenPrivacyPlugin()
+    first.ownWindowProvider = { window }
+    second.ownWindowProvider = { window }
+    _ = try first.enableCaptureProtection()
+    _ = try second.enableCaptureProtection()
+
+    _ = try first.disableCaptureProtection()
+    XCTAssertTrue(second.isProtecting(window))
+
+    _ = try second.disableCaptureProtection()
+    XCTAssertFalse(second.isProtecting(window))
+    first.detach()
+    second.detach()
+  }
+
   private func drainMainQueue() {
     let delivered = expectation(description: "main queue drained")
     DispatchQueue.main.async { delivered.fulfill() }
