@@ -77,41 +77,8 @@
   <a href="https://github.com/mrrhak/secure_screen_privacy/tree/master/example">Example</a>
 </p>
 
----
-
-## 📸 See it in the App Switcher
-
 <p align="center">
-  Four ways to cover your app when the user swipes to the App Switcher (iOS).
-</p>
-
-<table align="center">
-  <tr>
-    <td align="center" width="25%">
-      <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/images/ios_app_switcher_blur.png" width="180" alt="iOS App Switcher showing a blur of the app's screen">
-    </td>
-    <td align="center" width="25%">
-      <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/images/ios_app_switcher_color.png" width="180" alt="iOS App Switcher showing a solid dark blue card">
-    </td>
-    <td align="center" width="25%">
-      <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/images/ios_app_switcher_image.png" width="180" alt="iOS App Switcher showing the app logo on a dark blue background">
-    </td>
-    <td align="center" width="25%">
-      <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/images/ios_app_switcher_image_blur.png" width="180" alt="iOS App Switcher showing the app logo over a blur of the screen">
-    </td>
-  </tr>
-  <tr>
-    <td align="center"><b>Blur</b><br><code>blur</code></td>
-    <td align="center"><b>Color</b><br><code>color</code></td>
-    <td align="center"><b>Image</b><br><code>image</code></td>
-    <td align="center"><b>Image + blur</b><br><code>imageBlur</code></td>
-  </tr>
-</table>
-
-<p align="center">
-  <sub>Pick one with <code>enableAppSwitcherProtection(AppSwitcherProtectionMode.…)</code>.
-  On Android the App Switcher shows a plain card instead. See
-  <a href="#app-switcher-modes-on-ios-and-android">App Switcher modes on iOS and Android</a>.</sub>
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/01_cover.png" width="400" alt="Screen privacy for Flutter: block screenshots and recording, hide the app in the App Switcher, and get screenshot and recording events on iOS and Android">
 </p>
 
 ---
@@ -182,6 +149,10 @@ are blank too. The card color needs Android 13 or newer; on Android 12 and
 older every mode shows a plain card in your theme's background color.
 `blurIntensity` is ignored on Android.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/03_app_switcher.png" width="720" alt="App Switcher modes: blur, color, image and imageBlur on iOS, and a plain card on Android">
+</p>
+
 ## 📦 Installation
 
 ```sh
@@ -213,6 +184,10 @@ final isOn = await privacy.isCaptureProtectionEnabled();
 ```
 
 Screenshots and recordings of your app come out blank while it's on.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/02_capture.png" width="720" alt="With enableCaptureProtection on, screenshots and screen recordings of the app come out blank">
+</p>
 
 ### Hide the app in the App Switcher
 
@@ -339,6 +314,10 @@ final subscription = privacy.screenRecordingEvents.listen((event) {
 ```
 
 You get the current state as soon as you listen, then each change.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mrrhak/secure_screen_privacy/master/doc/screenshots/04_events.png" width="720" alt="screenshotEvents and screenRecordingEvents in code, with a screenshot detected and a recording started event">
+</p>
 
 ## 📝 Notes
 

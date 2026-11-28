@@ -13,6 +13,18 @@ topics:
   - app-switcher
   - secure-screen
 
+screenshots:
+  - description: "Screen privacy for Flutter: block screenshots, recordings and App Switcher previews on iOS and Android."
+    path: doc/screenshots/01_cover.png
+  - description: "Block screenshots and screen recording with enableCaptureProtection."
+    path: doc/screenshots/02_capture.png
+  - description: "Hide your app in the App Switcher: blur, color, image or imageBlur on iOS, a plain card on Android."
+    path: doc/screenshots/03_app_switcher.png
+  - description: "Listen to screenshotEvents and screenRecordingEvents to know when the screen is captured."
+    path: doc/screenshots/04_events.png
+  - description: "Quick start: one install command, a few lines of code, Android 7.0 (API 24)+ and iOS 15+."
+    path: doc/screenshots/05_quick_start.png
+
 environment:
   sdk: ^3.10.0
   flutter: '>=3.38.0'
