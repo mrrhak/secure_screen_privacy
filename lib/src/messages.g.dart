@@ -569,6 +569,28 @@ class SecureScreenPrivacyPluginApi {
     );
     return pigeonVar_replyValue! as bool;
   }
+
+  /// Turns off everything this plugin turned on: capture protection, app
+  /// switcher protection and the capture placeholder. Sent once when Dart
+  /// starts, so a hot restart doesn't leave native protection on while Dart
+  /// thinks it is off. Leaves alone what the app set itself.
+  Future<bool> reset() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.reset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
 }
 
 /// Event streams from the native plugin. Each gets its own event channel and

@@ -510,6 +510,13 @@ interface SecureScreenPrivacyPluginApi {
   fun enableAppSwitcherProtection(options: AppSwitcherOptionsMessage): Boolean
   fun disableAppSwitcherProtection(): Boolean
   fun isAppSwitcherProtectionEnabled(): Boolean
+  /**
+   * Turns off everything this plugin turned on: capture protection, app
+   * switcher protection and the capture placeholder. Sent once when Dart
+   * starts, so a hot restart doesn't leave native protection on while Dart
+   * thinks it is off. Leaves alone what the app set itself.
+   */
+  fun reset(): Boolean
 
   companion object {
     /** The codec used by SecureScreenPrivacyPluginApi. */
@@ -650,6 +657,21 @@ interface SecureScreenPrivacyPluginApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.isAppSwitcherProtectionEnabled())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.reset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.reset())
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)
             }

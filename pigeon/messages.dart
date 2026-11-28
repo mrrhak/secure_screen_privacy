@@ -107,6 +107,12 @@ abstract class SecureScreenPrivacyPluginApi {
   bool disableAppSwitcherProtection();
 
   bool isAppSwitcherProtectionEnabled();
+
+  /// Turns off everything this plugin turned on: capture protection, app
+  /// switcher protection and the capture placeholder. Sent once when Dart
+  /// starts, so a hot restart doesn't leave native protection on while Dart
+  /// thinks it is off. Leaves alone what the app set itself.
+  bool reset();
 }
 
 /// Event streams from the native plugin. Each gets its own event channel and

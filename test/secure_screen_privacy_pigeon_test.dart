@@ -41,6 +41,31 @@ void main() {
         );
   }
 
+  test('native state is reset once when Dart starts', () async {
+    // As left behind by the app before a hot restart.
+    final leftOver = FakeSecureScreenPrivacyPluginApi()
+      ..captureProtection = true
+      ..appSwitcherProtection = true;
+
+    final restarted = PigeonSecureScreenPrivacy(api: leftOver);
+
+    expect(leftOver.resets, 1);
+    expect(await restarted.isCaptureProtectionEnabled(), isFalse);
+    expect(await restarted.isAppSwitcherProtectionEnabled(), isFalse);
+    await restarted.enableCaptureProtection();
+    expect(leftOver.resets, 1);
+  });
+
+  test('a failed reset is ignored', () async {
+    final failing = FakeSecureScreenPrivacyPluginApi()..resetThrows = true;
+
+    final platform = PigeonSecureScreenPrivacy(api: failing);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(failing.resets, 1);
+    expect(await platform.enableCaptureProtection(), isTrue);
+  });
+
   test('getPlatformVersion', () async {
     expect(await platform.getPlatformVersion(), '42');
   });
@@ -346,6 +371,19 @@ class FakeSecureScreenPrivacyPluginApi implements SecureScreenPrivacyPluginApi {
 
   @override
   Future<bool> isAppSwitcherProtectionEnabled() async => appSwitcherProtection;
+
+  int resets = 0;
+  bool resetThrows = false;
+
+  @override
+  Future<bool> reset() async {
+    resets++;
+    if (resetThrows) throw PlatformException(code: 'channel-error');
+    captureProtection = false;
+    appSwitcherProtection = false;
+    lastPlaceholder = null;
+    return true;
+  }
 
   @override
   // ignore: non_constant_identifier_names
