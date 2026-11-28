@@ -530,8 +530,8 @@ class SecureScreenPrivacyPlugin :
     // e.g. a FlutterFragment removed from a native Activity in add-to-app):
     // the Activity lives on with native screens, so the flag and the card
     // colour this plugin set must go with it unless another engine on the
-    // same window still wants them. Before, the native screens stayed
-    // unscreenshottable after Flutter was gone. The protection state is kept
+    // same window still wants them. Before, screenshots of the native screens
+    // stayed blocked after Flutter was gone. The protection state is kept
     // and applied again if an Activity attaches later.
     private fun releaseActivityProtection() {
         val window = activity?.window ?: return
