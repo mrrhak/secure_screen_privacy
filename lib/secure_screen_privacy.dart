@@ -181,9 +181,9 @@ class SecureScreenPrivacy {
   /// `WindowManager.addScreenRecordingCallback` on API 35+; iOS:
   /// `UIScreen.capturedDidChangeNotification`); cancelling the last
   /// subscription stops it. There is no separate start/stop method - the
-  /// subscription *is* the toggle. The current state is emitted immediately
-  /// on subscribe, so a late subscriber doesn't miss an already-in-progress
-  /// recording.
+  /// subscription *is* the toggle. Every listener gets the current state
+  /// first, also one that subscribes while others are already listening, so
+  /// a late subscriber doesn't miss an already-in-progress recording.
   ///
   /// See the README for platform caveats - most notably, Android 14 (API 34)
   /// and below have no screen-recording signal, so they send a single

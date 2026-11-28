@@ -192,6 +192,106 @@ void main() {
       );
     });
   }
+
+  group('screenRecordingEvents for more than one listener', () {
+    // Native sends the current state once, when the first Dart listener
+    // subscribes (the stream is broadcast), and then only changes.
+    late List<MockStreamHandlerEventSink> sinks;
+    late int listens;
+
+    setUp(() {
+      sinks = [];
+      listens = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+            screenRecordingEventChannel,
+            MockStreamHandler.inline(
+              onListen: (arguments, events) {
+                listens++;
+                sinks.add(events);
+                events.success(
+                  ScreenRecordingEventMessage(
+                    isRecording: listens.isOdd,
+                    timestampMillis: listens,
+                  ),
+                );
+              },
+            ),
+          );
+    });
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('a second listener gets the current state first', () async {
+      final first = <ScreenRecordingState>[];
+      final second = <ScreenRecordingState>[];
+      final a = platform.screenRecordingEvents.listen(
+        (e) => first.add(e.state),
+      );
+      await settle();
+      final b = platform.screenRecordingEvents.listen(
+        (e) => second.add(e.state),
+      );
+      await settle();
+
+      expect(listens, 1);
+      expect(first, [ScreenRecordingState.recording]);
+      expect(second, [ScreenRecordingState.recording]);
+
+      // A change reaches both, and is what the next listener starts with.
+      sinks.single.success(
+        ScreenRecordingEventMessage(isRecording: false, timestampMillis: 9),
+      );
+      await settle();
+      final third = <ScreenRecordingState>[];
+      final c = platform.screenRecordingEvents.listen(
+        (e) => third.add(e.state),
+      );
+      await settle();
+
+      expect(first, [
+        ScreenRecordingState.recording,
+        ScreenRecordingState.notRecording,
+      ]);
+      expect(second, first);
+      expect(third, [ScreenRecordingState.notRecording]);
+      await Future.wait([a.cancel(), b.cancel(), c.cancel()]);
+    });
+
+    test(
+      'after every listener left, a new one gets only the fresh state',
+      () async {
+        final sub = platform.screenRecordingEvents.listen((_) {});
+        await settle();
+        await sub.cancel();
+        await settle();
+
+        final later = <ScreenRecordingState>[];
+        final again = platform.screenRecordingEvents.listen(
+          (e) => later.add(e.state),
+        );
+        await settle();
+
+        expect(listens, 2);
+        expect(later, [ScreenRecordingState.notRecording]);
+        await again.cancel();
+      },
+    );
+
+    test('errors from native reach every listener', () async {
+      final errors = <Object>[];
+      final a = platform.screenRecordingEvents.listen(
+        (_) {},
+        onError: errors.add,
+      );
+      await settle();
+      sinks.single.error(code: 'boom');
+      await settle();
+
+      expect(errors.single, isA<PlatformException>());
+      await a.cancel();
+    });
+  });
 }
 
 /// Fake host API that keeps the protection state and the last options sent.

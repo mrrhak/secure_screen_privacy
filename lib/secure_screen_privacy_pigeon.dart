@@ -42,7 +42,7 @@ class PigeonSecureScreenPrivacy extends SecureScreenPrivacyPlatform {
   Stream<ScreenshotEvent> get screenshotEvents => _screenshotEvents;
 
   // Cached for the same reason as _screenshotEvents above.
-  late final Stream<ScreenRecordingEvent> _screenRecordingEvents = messages
+  late final Stream<ScreenRecordingEvent> _nativeRecordingEvents = messages
       .screenRecordingEvents()
       .map(
         (event) => ScreenRecordingEvent(switch (event.isRecording) {
@@ -52,6 +52,34 @@ class PigeonSecureScreenPrivacy extends SecureScreenPrivacyPlatform {
           null => ScreenRecordingState.unknown,
         }, DateTime.fromMillisecondsSinceEpoch(event.timestampMillis)),
       );
+
+  // The last state native sent while anyone was listening. Native sends the
+  // current state only when the first Dart listener subscribes (the event
+  // channel is shared), so before this a second listener got nothing until
+  // the state changed - on Android 14 and below, never. Each new listener
+  // now gets it first. Forgotten when the last listener leaves, since native
+  // stops watching then and sends a fresh state on the next subscribe.
+  ScreenRecordingEvent? _lastRecordingEvent;
+  int _recordingListeners = 0;
+
+  late final Stream<ScreenRecordingEvent> _screenRecordingEvents =
+      Stream<ScreenRecordingEvent>.multi((controller) {
+        final last = _lastRecordingEvent;
+        if (last != null) controller.add(last);
+        _recordingListeners++;
+        final subscription = _nativeRecordingEvents.listen(
+          (event) {
+            _lastRecordingEvent = event;
+            controller.add(event);
+          },
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+        controller.onCancel = () {
+          if (--_recordingListeners == 0) _lastRecordingEvent = null;
+          return subscription.cancel();
+        };
+      }, isBroadcast: true);
 
   @override
   Stream<ScreenRecordingEvent> get screenRecordingEvents =>
