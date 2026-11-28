@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.left{position:absolute;left:80px;top:170px;width:760px}
+.wide h1{font-size:70px}
+.code{margin-top:30px}
+.code pre{font-size:19px;line-height:1.55}
+.stage{position:absolute;right:110px;top:150px;width:520px;height:780px}
+.phone{position:absolute;left:115px;top:20px;width:300px;height:620px}
+.dim{position:absolute;inset:0;background:rgba(7,11,26,.25)}
+.toast{position:absolute;left:0;width:520px;display:flex;gap:16px;align-items:center;padding:18px 22px;border-radius:22px;
+  background:rgba(22,28,58,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 50px rgba(0,0,0,.5);z-index:3}
+.toast .ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none}
+.toast .ic svg{width:28px;height:28px}
+.toast .tt{font-size:19px;font-weight:700}
+.toast .ds{font-family:"SF Mono",Menlo,monospace;font-size:15px;color:var(--muted);margin-top:4px}
+.toast .tm{margin-left:auto;font-size:14px;color:var(--muted);align-self:flex-start}
+.t1{top:110px}.t2{top:300px}
+.rec{position:absolute;left:144px;top:44px;z-index:4;display:flex;align-items:center;gap:6px;background:#EF4444;color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
+.rec i{width:7px;height:7px;border-radius:50%;background:#fff}
+.states{position:absolute;left:0;top:670px;width:520px;display:flex;gap:10px;justify-content:center}
+.st{font-family:"SF Mono",Menlo,monospace;font-size:15px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.14);color:var(--muted)}
+.st.on{color:#fff;background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.5)}
+.foot{bottom:40px}
+</style></head><body>
+<div class="canvas wide">
+  <div class="head"><div data-brand></div><div data-badges></div></div>
+  <div class="left">
+    <span class="eyebrow">Event streams</span>
+    <h1>Know when the screen is <span class="grad">captured</span></h1>
+    <p class="sub">Listen to screenshots and to screen recording starting and stopping.</p>
+    <div class="code"><div class="bar"><span class="dot" style="background:#FF5F57"></span><span class="dot" style="background:#FEBC2E"></span><span class="dot" style="background:#28C840"></span>&nbsp; main.dart</div>
+<pre>privacy.<span class="f">screenshotEvents</span>.<span class="f">listen</span>((event) {
+  <span class="f">print</span>(<span class="s">'Screenshot at ${</span>event.timestamp<span class="s">}'</span>);
+});
+
+privacy.<span class="f">screenRecordingEvents</span>.<span class="f">listen</span>((event) {
+  <span class="k">if</span> (event.state == <span class="t">ScreenRecordingState</span>.<span class="p">recording</span>) {
+    <span class="f">print</span>(<span class="s">'Recording started'</span>);
+  }
+});</pre></div>
+  </div>
+  <div class="stage">
+    <div class="phone"><div class="screen"><div class="island"></div><div data-app></div><div class="dim"></div></div></div>
+    <div class="rec"><i></i>REC</div>
+    <div class="toast t1"><div class="ic" style="background:rgba(34,211,238,.16)"><svg viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></div>
+      <div><div class="tt">Screenshot detected</div><div class="ds">ScreenshotEvent · 10:42:07</div></div><div class="tm">now</div></div>
+    <div class="toast t2"><div class="ic" style="background:rgba(239,68,68,.16)"><svg viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="#F87171"/></svg></div>
+      <div><div class="tt">Recording started</div><div class="ds">ScreenRecordingState.recording</div></div><div class="tm">now</div></div>
+    <div class="states"><span class="st on">recording</span><span class="st">notRecording</span><span class="st">unknown</span></div>
+  </div>
+  <div class="foot"><span><b>Screenshots:</b> iOS · Android (your app only on 14+)</span><span><b>Recording:</b> iOS · Android 15+</span><span><b>AirPlay</b> mirroring counts as recording</span></div>
+</div>
+<script src="common.js"></script></body></html>
