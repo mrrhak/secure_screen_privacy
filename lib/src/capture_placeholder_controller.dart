@@ -162,15 +162,23 @@ Future<RenderedCapturePlaceholder> _renderForView(
   Brightness brightness,
 ) {
   final dispatcher = WidgetsBinding.instance.platformDispatcher;
-  final ui.FlutterView? view =
-      dispatcher.implicitView ??
-      (dispatcher.views.isEmpty ? null : dispatcher.views.first);
+  return renderCapturePlaceholder(
+    placeholder,
+    view: placeholderView(dispatcher.implicitView, dispatcher.views),
+    brightness: brightness,
+  );
+}
+
+/// The view to draw the placeholder for: the app's own view, else the first
+/// one. Throws when there is none yet.
+@visibleForTesting
+ui.FlutterView placeholderView(
+  ui.FlutterView? implicitView,
+  Iterable<ui.FlutterView> views,
+) {
+  final view = implicitView ?? (views.isEmpty ? null : views.first);
   if (view == null) {
     throw StateError('No Flutter view to draw the capture placeholder for.');
   }
-  return renderCapturePlaceholder(
-    placeholder,
-    view: view,
-    brightness: brightness,
-  );
+  return view;
 }

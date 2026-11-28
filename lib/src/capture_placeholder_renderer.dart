@@ -178,9 +178,13 @@ Future<RenderedCapturePlaceholder> _draw(
     final image = await boundary.toImage(pixelRatio: pixelRatio);
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      // The engine only fails to encode a picture it just drew when it runs
+      // out of memory, which no test can bring about.
+      // coverage:ignore-start
       if (data == null) {
         throw StateError('Could not encode the capture placeholder as PNG.');
       }
+      // coverage:ignore-end
       return RenderedCapturePlaceholder(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         pixelRatio,

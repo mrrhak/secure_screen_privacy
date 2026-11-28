@@ -132,6 +132,19 @@ void main() {
       );
     });
 
+    test('toString names the kind and its main fields', () {
+      expect(
+        _lock.toString(),
+        'CapturePlaceholder(icon: null, image: null, '
+        'text: Nothing to see here, backgroundColor: ${_lock.backgroundColor}, '
+        'foregroundColor: ${_lock.foregroundColor})',
+      );
+      expect(
+        CapturePlaceholder.custom(builder: (_) => const SizedBox()).toString(),
+        startsWith('CapturePlaceholder.custom(backgroundColor: '),
+      );
+    });
+
     test('an icon and an image together are refused', () {
       expect(
         () => CapturePlaceholder(
@@ -230,6 +243,69 @@ void main() {
     });
   });
 
+  group('controller details', () {
+    test('keeps the last eight pictures, oldest dropped first', () async {
+      final plugin = SecureScreenPrivacy();
+      final many = [
+        for (var i = 0; i < 9; i++)
+          CapturePlaceholder(
+            text: 'p$i',
+            backgroundColor: const Color(0xFF000000),
+          ),
+      ];
+      for (final placeholder in many) {
+        await plugin.setCapturePlaceholder(placeholder);
+      }
+      // The newest is still kept, the first one was dropped.
+      await plugin.setCapturePlaceholder(many.last);
+      await plugin.setCapturePlaceholder(many[1]);
+      expect(renderer.drawn.length, 9);
+      await plugin.setCapturePlaceholder(many.first);
+      expect(renderer.drawn.length, 10);
+      expect(renderer.drawn.last, 'p0/light');
+    });
+
+    testWidgets('a failed redraw in dark mode is reported, not thrown', (
+      tester,
+    ) async {
+      CapturePlaceholderController.reset(
+        renderer: (placeholder, brightness) async {
+          if (brightness == Brightness.dark) throw StateError('no view');
+          return renderer(placeholder, brightness);
+        },
+      );
+      await SecureScreenPrivacy().setCapturePlaceholder(
+        CapturePlaceholder.custom(builder: (_) => const SizedBox()),
+      );
+
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pump();
+
+      final error = tester.takeException();
+      expect(error, isStateError);
+      expect(platform.calls, ['set(0xFF000000)']);
+    });
+
+    testWidgets('by default it draws for the app view', (tester) async {
+      CapturePlaceholderController.reset();
+      await tester.runAsync(
+        () => SecureScreenPrivacy().setCapturePlaceholder(_lock),
+      );
+      expect(platform.calls, ['set(0xFF000000)']);
+      expect(platform.lastImage, isNotEmpty);
+    });
+
+    testWidgets('the view: the app view, else the first, else an error', (
+      tester,
+    ) async {
+      final view = tester.view;
+      expect(placeholderView(view, const []), same(view));
+      expect(placeholderView(null, [view]), same(view));
+      expect(() => placeholderView(null, const []), throwsStateError);
+    });
+  });
+
   group('per-route placeholders', () {
     test('set before protection turns on, and undone after', () async {
       await SecureScreenPrivacy().setCapturePlaceholder(_lock);
@@ -271,6 +347,48 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(platform.calls, ['enable']);
+    });
+
+    testWidgets('nested navigators: the innermost protected route wins', (
+      tester,
+    ) async {
+      final rootObserver = SecureScreenPrivacyNavigatorObserver(
+        policies: {
+          '/shell': const SecureRouteConfig(
+            captureProtection: true,
+            capturePlaceholder: _lock,
+          ),
+        },
+      );
+      final nestedObserver = SecureScreenPrivacyNavigatorObserver(
+        policies: {
+          '/pay': const SecureRouteConfig(
+            captureProtection: true,
+            capturePlaceholder: _pay,
+          ),
+        },
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Navigator(
+            observers: [rootObserver],
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              settings: const RouteSettings(name: '/shell'),
+              pageBuilder: (_, _, _) => Navigator(
+                observers: [nestedObserver],
+                onGenerateRoute: (_) => _page('/pay'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        platform.calls.where((call) => call.startsWith('set')).last,
+        'set(0xFF102030)',
+      );
     });
 
     test('a route placeholder takes part in equality', () {
@@ -368,6 +486,60 @@ void main() {
         expect(seen, Brightness.dark);
         expect(image.width, (50 * ratio).round());
         expect(image.height, (20 * ratio).round());
+        image.dispose();
+      });
+    });
+
+    testWidgets('an image that cannot be decoded fails the drawing', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await expectLater(
+          renderCapturePlaceholder(
+            CapturePlaceholder(
+              image: MemoryImage(Uint8List.fromList([0, 1, 2, 3])),
+            ),
+            view: tester.view,
+            brightness: Brightness.light,
+          ),
+          throwsA(anything),
+        );
+      });
+    });
+
+    testWidgets('images inside a custom widget are waited for', (tester) async {
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawRect(
+          const Rect.fromLTWH(0, 0, 7, 7),
+          Paint()..color = const Color(0xFF00FF00),
+        );
+        final source = await recorder.endRecording().toImage(7, 7);
+        final bytes = await source.toByteData(format: ui.ImageByteFormat.png);
+        source.dispose();
+        final provider = MemoryImage(bytes!.buffer.asUint8List());
+
+        var builds = 0;
+        final rendered = await renderCapturePlaceholder(
+          CapturePlaceholder.custom(
+            builder: (context) {
+              builds++;
+              return Image(image: provider, width: 30, height: 30);
+            },
+          ),
+          view: tester.view,
+          brightness: Brightness.light,
+        );
+        final image = await decode(rendered.png);
+        final ratio = tester.view.devicePixelRatio;
+
+        expect(image.width, (30 * ratio).round());
+        // The loaded image is drawn in.
+        final pixels = await image.toByteData();
+        final centre =
+            ((image.height ~/ 2) * image.width + image.width ~/ 2) * 4;
+        expect(pixels!.getUint8(centre + 1), 0xFF);
+        expect(builds, 1);
         image.dispose();
       });
     });
