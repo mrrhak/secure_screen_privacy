@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -351,7 +352,7 @@ void main() {
   });
 
   group('per-route placeholders', () {
-    test('set before protection turns on, and undone after', () async {
+    test('set after protection turns on, and undone after', () async {
       await SecureScreenPrivacy().setCapturePlaceholder(_lock);
       platform.calls.clear();
       final observer = SecureScreenPrivacyNavigatorObserver(
@@ -370,17 +371,42 @@ void main() {
       observer.didPush(home, null);
       observer.didPush(pay, home);
       await Future<void>.delayed(Duration.zero);
-      expect(platform.calls, ['disable', 'set(0xFF102030)', 'enable']);
+      expect(platform.calls, ['disable', 'enable', 'set(0xFF102030)']);
 
       platform.calls.clear();
       observer.didPush(pin, pay);
       await Future<void>.delayed(Duration.zero);
       // Back to the app-wide one, drawn earlier and reused.
-      expect(platform.calls, ['set(0xFF000000)', 'enable']);
+      expect(platform.calls, ['enable', 'set(0xFF000000)']);
       expect(renderer.drawn, [
         'Nothing to see here/light',
         'Payment hidden/light',
       ]);
+    });
+
+    test('protection goes on without waiting for the drawing', () async {
+      final drawing = Completer<RenderedCapturePlaceholder>();
+      CapturePlaceholderController.reset(
+        platform: TargetPlatform.iOS,
+        renderer: (placeholder, brightness) => drawing.future,
+      );
+      final observer = SecureScreenPrivacyNavigatorObserver(
+        policies: {
+          '/pay': const SecureRouteConfig(
+            captureProtection: true,
+            capturePlaceholder: _pay,
+          ),
+        },
+      );
+
+      observer.didPush(_page('/pay'), null);
+      await Future<void>.delayed(Duration.zero);
+      // Before, nothing was sent until the drawing was done.
+      expect(platform.calls, ['enable']);
+
+      drawing.complete(RenderedCapturePlaceholder(Uint8List(1), 1));
+      await Future<void>.delayed(Duration.zero);
+      expect(platform.calls, ['enable', 'set(0xFF102030)']);
     });
 
     test(

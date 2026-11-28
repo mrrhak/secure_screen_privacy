@@ -334,22 +334,24 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
   // here, so capture protection was never turned on for any protected route,
   // and the error was swallowed. Failures now go to FlutterError.onError.
   Future<void> _applyConfig(SecureRouteConfig config) async {
-    // Before turning protection on, so a capture never shows the previous
-    // route's placeholder. Without a route placeholder the app-wide one
-    // (SecureScreenPrivacy.setCapturePlaceholder) is used. If it can't be
-    // drawn, protection still goes on; captures keep showing what they
-    // showed before (the last placeholder sent, or black).
-    await _step(
-      'the capture placeholder',
-      () => CapturePlaceholderController.instance.setRoutePlaceholder(
-        config.captureProtection ? config.capturePlaceholder : null,
-      ),
-    );
+    // Protection first, then the placeholder. Drawing a placeholder can take
+    // a while (up to 2 s while its images load), and before, protection only
+    // went on after it was drawn, so the protected route could be captured
+    // in the meantime. Now, for that short time, a capture may still show the
+    // previous placeholder (or black) instead. Without a route placeholder
+    // the app-wide one (SecureScreenPrivacy.setCapturePlaceholder) is used.
+    // If it can't be drawn, captures keep showing what they showed before.
     await _step(
       'capture protection',
       () => config.captureProtection
           ? _plugin.enableCaptureProtection()
           : _plugin.disableCaptureProtection(),
+    );
+    await _step(
+      'the capture placeholder',
+      () => CapturePlaceholderController.instance.setRoutePlaceholder(
+        config.captureProtection ? config.capturePlaceholder : null,
+      ),
     );
 
     final mode = config.appSwitcherMode;
