@@ -4,9 +4,10 @@ import UIKit
 public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate,
   SecureScreenPrivacyPluginApi
 {
-  /// Backing text field whose internal secure layer is used to block
-  /// screenshots and screen recording of the app's window.
-  private var screenPreventField = UITextField()
+  /// The secure text field holding the protected window (see
+  /// SecureWindowShield), shared with every other engine protecting the
+  /// same window.
+  private var shield: SecureWindowShield?
   private weak var attachedWindow: UIWindow?
   // The window showing this plugin's own Flutter view. On iPad multi-window
   // each window runs its own engine with its own plugin instance, so
@@ -78,6 +79,33 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     let recordingHandler = ScreenRecordingStreamHandler(plugin: instance)
     instance.screenRecordingStreamHandler = recordingHandler
     ScreenRecordingEventsStreamHandler.register(with: messenger, streamHandler: recordingHandler)
+  }
+
+  // Called when this plugin's engine goes away (add-to-app apps that create
+  // and drop engines). Before, nothing was undone: the window stayed moved
+  // under a secure field nobody controlled any more, so it could stay hidden
+  // from screenshots for good, and the observers, placeholder and overlays
+  // stayed behind.
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    detach()
+    SecureScreenPrivacyPluginApiSetup.setUp(binaryMessenger: registrar.messenger(), api: nil)
+  }
+
+  // Undoes everything this instance did, so a dropped engine leaves the
+  // window as it found it. Another engine protecting the same window keeps
+  // its protection (see SecureWindowShield).
+  func detach() {
+    handleScreenshotCancel()
+    handleRecordingCancel()
+    removeAllOverlays()
+    removePlaceholder()
+    placeholderImage = nil
+    shield?.release(by: self)
+    shield = nil
+    attachedWindow = nil
+    captureProtectionOn = false
+    appSwitcherProtectionOn = false
+    appSwitcherMode = nil
   }
 
   // MARK: - SecureScreenPrivacyPluginApi (Pigeon host API)
@@ -280,12 +308,9 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     }
   }
 
-  // MARK: - Secure layer technique
+  // MARK: - Choosing the window to protect
   //
-  // Reparents the app's UIWindow.layer as a sublayer of a UITextField's
-  // internal secure layer. Toggling isSecureTextEntry then makes the OS treat
-  // the whole window as secure content, blocking both screenshots and screen
-  // recording capture of it.
+  // The secure field itself lives in SecureWindowShield (bottom of the file).
 
   private func activeWindow() -> UIWindow? {
     if let windowScene = UIApplication.shared.connectedScenes
@@ -293,29 +318,6 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
       return windowScene.keyWindow
     }
     return nil
-  }
-
-  private func configurePrevention(window: UIWindow) {
-    guard let rootLayer = window.layer.superlayer else { return }
-    guard screenPreventField.layer.superlayer == nil else { return }
-
-    screenPreventField.semanticContentAttribute = .forceLeftToRight
-    screenPreventField.textAlignment = .left
-
-    // Briefly attach to build the internal sublayer hierarchy, then detach
-    // immediately to avoid a circular view hierarchy (EXC_BAD_ACCESS on
-    // iOS 26+ if left attached).
-    window.addSubview(screenPreventField)
-    screenPreventField.layoutIfNeeded()
-    screenPreventField.removeFromSuperview()
-
-    screenPreventField.layer.frame = .zero
-    rootLayer.addSublayer(screenPreventField.layer)
-    if #available(iOS 17.0, *) {
-      screenPreventField.layer.sublayers?.last?.addSublayer(window.layer)
-    } else {
-      screenPreventField.layer.sublayers?.first?.addSublayer(window.layer)
-    }
   }
 
   // This engine's own window first; the active scene's key window only when
@@ -329,14 +331,11 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   private func attachWindowIfNeeded() {
     guard let window = protectionTargetWindow(), window !== attachedWindow else { return }
 
-    // Undo previous reparenting if the active window/scene changed.
-    if let oldWindow = attachedWindow, let rootLayer = screenPreventField.layer.superlayer {
-      rootLayer.addSublayer(oldWindow.layer)
-      screenPreventField.layer.removeFromSuperlayer()
-    }
-
-    screenPreventField = UITextField() // fresh field avoids stale layer state
-    configurePrevention(window: window)
+    // Leave the previous window (its layer goes back where it was once no
+    // other engine protects it) and join, or set up, the new one's shield.
+    removePlaceholder()
+    shield?.release(by: self)
+    shield = SecureWindowShield.acquire(for: window, by: self)
     attachedWindow = window
     installPlaceholder()
   }
@@ -355,12 +354,12 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   private func installPlaceholder() {
     removePlaceholder()
-    guard let image = placeholderImage, let window = attachedWindow,
-      let rootLayer = screenPreventField.layer.superlayer
+    guard let image = placeholderImage, let window = attachedWindow, let shield = shield,
+      let rootLayer = shield.field.layer.superlayer
     else { return }
 
     let view = CapturePlaceholderView(image: image, background: placeholderBackground)
-    rootLayer.insertSublayer(view.layer, below: screenPreventField.layer)
+    rootLayer.insertSublayer(view.layer, below: shield.field.layer)
     placeholderView = view
 
     let probe = PlaceholderLayoutProbe(frame: window.bounds)
@@ -400,15 +399,19 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // do it too, so every app using SecureScreenPrivacyNavigatorObserver had
   // its window moved at startup (the first route disables protection) even
   // if no route ever turned it on.
+  // This engine's wish for its window's secure field. The field stays on
+  // while any engine sharing the window wants it on.
+  private func setSecure(_ on: Bool) {
+    shield?.setSecure(on, for: self)
+  }
+
   @discardableResult
   private func setCaptureProtection(_ enabled: Bool) -> Bool {
     captureProtectionOn = enabled
     if enabled {
       attachWindowIfNeeded()
     }
-    if attachedWindow != nil {
-      screenPreventField.isSecureTextEntry = enabled
-    }
+    setSecure(enabled)
     return true
   }
 
@@ -462,7 +465,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     // protection would report enabled but the underlying secure field
     // would stay off until the next foreground transition.
     if captureProtectionOn {
-      screenPreventField.isSecureTextEntry = true
+      setSecure(true)
     }
     return true
   }
@@ -488,7 +491,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     // multi-window, covering some other scene's window must not switch off
     // capture protection for a window that may still be live.
     if captureProtectionOn, window === attachedWindow {
-      screenPreventField.isSecureTextEntry = false
+      setSecure(false)
     }
   }
 
@@ -689,7 +692,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     // covered (another scene became active, not this one): showOverlay()
     // turned it off so the overlay, not a blank frame, is what's captured.
     if let attached = attachedWindow, overlays.object(forKey: attached) != nil { return }
-    screenPreventField.isSecureTextEntry = true
+    setSecure(true)
   }
 
   // The snapshot iOS saves when the app enters the background (shown in the
@@ -706,7 +709,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
       let attached = attachedWindow
     else { return }
     if let scene = scene, attached.windowScene !== scene { return }
-    screenPreventField.isSecureTextEntry = false
+    setSecure(false)
   }
 
   private func handleWillEnterForeground(scene: UIScene?) {
@@ -715,7 +718,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     // Still covered by the app switcher overlay: showOverlay() keeps the
     // field off until handleDidBecomeActive() removes the overlay.
     if overlays.object(forKey: attached) != nil { return }
-    screenPreventField.isSecureTextEntry = true
+    setSecure(true)
   }
 
   public func applicationDidEnterBackground(_ application: UIApplication) {
@@ -757,7 +760,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   }
 
   func isProtecting(_ window: UIWindow) -> Bool {
-    window === attachedWindow && screenPreventField.isSecureTextEntry
+    window === attachedWindow && shield?.field.isSecureTextEntry == true
   }
 
   func hasOverlay(on window: UIWindow) -> Bool {
@@ -767,12 +770,100 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // Test-only views of the capture placeholder.
   var placeholderLayer: CALayer? { placeholderView?.layer }
   var placeholderImageFrame: CGRect? { placeholderView?.imageView.frame }
-  var secureFieldLayer: CALayer { screenPreventField.layer }
+  var secureFieldLayer: CALayer { shield?.field.layer ?? CALayer() }
 }
 
 // What screenshots and recordings show while capture protection is on: the
 // background colour with the picture Dart drew centred in the safe area,
 // shrunk to fit when it is bigger than that area (never enlarged).
+// MARK: - Secure layer technique
+//
+// Reparents a window's layer as a sublayer of a UITextField's internal
+// secure layer. Toggling isSecureTextEntry then makes the OS treat the whole
+// window as secure content, blocking both screenshots and screen recording
+// capture of it.
+//
+// One shield per window, shared by every plugin instance (one per Flutter
+// engine) protecting it. Before, each instance moved the window under its
+// own field: a second engine in the same window (add-to-app) put its field
+// inside the first one's, and when either let go, it pulled the window out
+// from under the other, which then believed it was still protecting it.
+// The field is secure while any instance wants it, and the window's layer
+// goes back where it was when the last instance leaves.
+final class SecureWindowShield {
+  private static let shields = NSMapTable<UIWindow, SecureWindowShield>.weakToStrongObjects()
+
+  /// Fresh for every window, so no stale layer state carries over.
+  let field = UITextField()
+  private weak var window: UIWindow?
+  private let users = NSHashTable<AnyObject>.weakObjects()
+  private let secureUsers = NSHashTable<AnyObject>.weakObjects()
+
+  static func acquire(for window: UIWindow, by user: AnyObject) -> SecureWindowShield {
+    let shield = shields.object(forKey: window) ?? {
+      let created = SecureWindowShield(window: window)
+      shields.setObject(created, forKey: window)
+      return created
+    }()
+    shield.users.add(user)
+    return shield
+  }
+
+  /// How many instances share this window's shield (tests only).
+  static func userCount(for window: UIWindow) -> Int {
+    shields.object(forKey: window)?.users.allObjects.count ?? 0
+  }
+
+  private init(window: UIWindow) {
+    self.window = window
+    install(in: window)
+  }
+
+  private func install(in window: UIWindow) {
+    guard let rootLayer = window.layer.superlayer else { return }
+
+    field.semanticContentAttribute = .forceLeftToRight
+    field.textAlignment = .left
+
+    // Briefly attach to build the internal sublayer hierarchy, then detach
+    // immediately to avoid a circular view hierarchy (EXC_BAD_ACCESS on
+    // iOS 26+ if left attached).
+    window.addSubview(field)
+    field.layoutIfNeeded()
+    field.removeFromSuperview()
+
+    field.layer.frame = .zero
+    rootLayer.addSublayer(field.layer)
+    if #available(iOS 17.0, *) {
+      field.layer.sublayers?.last?.addSublayer(window.layer)
+    } else {
+      field.layer.sublayers?.first?.addSublayer(window.layer)
+    }
+  }
+
+  func setSecure(_ on: Bool, for user: AnyObject) {
+    if on {
+      secureUsers.add(user)
+    } else {
+      secureUsers.remove(user)
+    }
+    field.isSecureTextEntry = !secureUsers.allObjects.isEmpty
+  }
+
+  func release(by user: AnyObject) {
+    setSecure(false, for: user)
+    users.remove(user)
+    guard users.allObjects.isEmpty else { return }
+    if let window = window {
+      if let rootLayer = field.layer.superlayer {
+        rootLayer.addSublayer(window.layer)
+      }
+      SecureWindowShield.shields.removeObject(forKey: window)
+    }
+    field.layer.removeFromSuperlayer()
+  }
+}
+
 final class CapturePlaceholderView: UIView {
   let imageView = UIImageView()
 
