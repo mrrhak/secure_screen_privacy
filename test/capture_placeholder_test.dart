@@ -87,7 +87,10 @@ void main() {
     platform = _PlaceholderPlatform();
     SecureScreenPrivacyPlatform.instance = platform;
     renderer = _FakeRenderer();
-    CapturePlaceholderController.reset(renderer: renderer.call);
+    CapturePlaceholderController.reset(
+      renderer: renderer.call,
+      platform: TargetPlatform.iOS,
+    );
   });
 
   tearDown(() {
@@ -199,6 +202,7 @@ void main() {
 
     test('a failed call does not block later ones', () async {
       CapturePlaceholderController.reset(
+        platform: TargetPlatform.iOS,
         renderer: (placeholder, brightness) async =>
             throw StateError('no view'),
       );
@@ -207,7 +211,10 @@ void main() {
         throwsStateError,
       );
 
-      CapturePlaceholderController.reset(renderer: renderer.call);
+      CapturePlaceholderController.reset(
+        renderer: renderer.call,
+        platform: TargetPlatform.iOS,
+      );
       await SecureScreenPrivacy().setCapturePlaceholder(_pay);
       expect(platform.calls, ['set(0xFF102030)']);
     });
@@ -243,6 +250,42 @@ void main() {
     });
   });
 
+  group('on Android', () {
+    setUp(() {
+      CapturePlaceholderController.reset(
+        renderer: renderer.call,
+        platform: TargetPlatform.android,
+      );
+    });
+
+    test('nothing is drawn or sent, and the call succeeds', () async {
+      expect(await SecureScreenPrivacy().setCapturePlaceholder(_lock), isTrue);
+      expect(await SecureScreenPrivacy().setCapturePlaceholder(null), isTrue);
+
+      expect(renderer.drawn, isEmpty);
+      expect(platform.calls, isEmpty);
+    });
+
+    test(
+      'a route placeholder is not drawn, protection still goes on',
+      () async {
+        final observer = SecureScreenPrivacyNavigatorObserver(
+          policies: {
+            '/pay': const SecureRouteConfig(
+              captureProtection: true,
+              capturePlaceholder: _pay,
+            ),
+          },
+        );
+        observer.didPush(_page('/pay'), null);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(renderer.drawn, isEmpty);
+        expect(platform.calls, ['enable']);
+      },
+    );
+  });
+
   group('controller details', () {
     test('keeps the last eight pictures, oldest dropped first', () async {
       final plugin = SecureScreenPrivacy();
@@ -269,6 +312,7 @@ void main() {
       tester,
     ) async {
       CapturePlaceholderController.reset(
+        platform: TargetPlatform.iOS,
         renderer: (placeholder, brightness) async {
           if (brightness == Brightness.dark) throw StateError('no view');
           return renderer(placeholder, brightness);
@@ -288,7 +332,7 @@ void main() {
     });
 
     testWidgets('by default it draws for the app view', (tester) async {
-      CapturePlaceholderController.reset();
+      CapturePlaceholderController.reset(platform: TargetPlatform.iOS);
       await tester.runAsync(
         () => SecureScreenPrivacy().setCapturePlaceholder(_lock),
       );
@@ -347,6 +391,7 @@ void main() {
         FlutterError.onError = errors.add;
         addTearDown(() => FlutterError.onError = onError);
         CapturePlaceholderController.reset(
+          platform: TargetPlatform.iOS,
           renderer: (placeholder, brightness) async =>
               throw StateError('bad image'),
         );
@@ -381,6 +426,7 @@ void main() {
         FlutterError.onError = errors.add;
         addTearDown(() => FlutterError.onError = onError);
         CapturePlaceholderController.reset(
+          platform: TargetPlatform.iOS,
           renderer: (placeholder, brightness) async =>
               throw StateError('bad image'),
         );

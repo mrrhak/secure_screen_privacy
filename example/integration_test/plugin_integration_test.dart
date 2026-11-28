@@ -47,8 +47,8 @@ void main() {
     WidgetTester tester,
   ) async {
     final SecureScreenPrivacy plugin = SecureScreenPrivacy();
-    // Real drawing on the device, then the native call (iOS shows it,
-    // Android accepts it).
+    // iOS: real drawing on the device, then the native call shows it.
+    // Android: nothing is drawn or sent; the call just returns true.
     await tester.runAsync(() async {
       expect(
         await plugin.setCapturePlaceholder(
