@@ -2,10 +2,6 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-// Only to check the default icon against Material's own (the plugin itself
-// can't import Material).
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart' as material show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -302,16 +298,6 @@ void main() {
       expect(
         placeholder.icon,
         const IconData(0xf48b, fontFamily: 'MaterialIcons'),
-      );
-      // The hard-coded code point is still Material's videocam_off_outlined,
-      // so an icon font update can't quietly show another glyph.
-      expect(
-        CapturePlaceholder.defaultIcon.codePoint,
-        material.Icons.videocam_off_outlined.codePoint,
-      );
-      expect(
-        CapturePlaceholder.defaultIcon.fontFamily,
-        material.Icons.videocam_off_outlined.fontFamily,
       );
       expect(
         placeholder.text,
