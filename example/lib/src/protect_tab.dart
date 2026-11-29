@@ -163,7 +163,7 @@ class ProtectTabState extends State<ProtectTab> {
                 title: const Text('Show a message in captures'),
                 subtitle: Text(
                   _captureMessage
-                      ? 'iOS: "Nothing to see here" instead of black'
+                      ? 'iOS: the security policy message instead of black'
                       : 'Plain black (Android is always black)',
                 ),
                 value: _captureMessage,

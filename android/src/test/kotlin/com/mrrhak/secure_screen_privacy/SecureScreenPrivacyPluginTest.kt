@@ -1,6 +1,7 @@
 package com.mrrhak.secure_screen_privacy
 
 import android.app.Activity
+import android.app.Application
 import android.view.Window
 import android.view.WindowManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -675,6 +676,26 @@ internal class SecureScreenPrivacyPluginTest {
 
         plugin.onDetachedFromEngine(engineBinding())
         Mockito.verify(window).clearFlags(eq(WindowManager.LayoutParams.FLAG_SECURE))
+    }
+
+    @Test
+    fun detachedFromEngine_withActivityStillAttached_unregistersVisibilityCallbacks() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val activity = Mockito.mock(Activity::class.java)
+        val application = Mockito.mock(Application::class.java)
+        Mockito.`when`(activity.window).thenReturn(Mockito.mock(Window::class.java))
+        Mockito.`when`(activity.application).thenReturn(application)
+        val binding = Mockito.mock(ActivityPluginBinding::class.java)
+        Mockito.`when`(binding.activity).thenReturn(activity)
+        plugin.onAttachedToActivity(binding)
+
+        plugin.onDetachedFromEngine(engineBinding())
+
+        // The visibility callbacks registered on the Application go with it.
+        // (Task colour callbacks need API 33+, which these JVM tests don't
+        // report, so they aren't registered here.)
+        Mockito.verify(application)
+            .unregisterActivityLifecycleCallbacks(Mockito.any())
     }
 
     @Test
