@@ -30,7 +30,7 @@ class CapturePlaceholderController with WidgetsBindingObserver {
     CapturePlaceholderRenderer? renderer,
     TargetPlatform? platform,
   }) {
-    instance._stopWatchingBrightness();
+    instance._stopWatchingLook();
     instance = CapturePlaceholderController._()
       .._renderer = renderer ?? _renderForView
       .._platform = platform;
@@ -52,7 +52,7 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   CapturePlaceholder? _route;
   // What the native side shows now (null: plain black, the native default).
   CapturePlaceholder? _shown;
-  Brightness? _shownBrightness;
+  _Look? _shownLook;
 
   // Calls run one after another, so the last request always wins. A new
   // chain starts in the caller's zone when nothing is queued (as in the
@@ -61,10 +61,9 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   Future<bool> _pending = Future<bool>.value(true);
   int _queued = 0;
 
-  final _cache =
-      <(CapturePlaceholder, Brightness), RenderedCapturePlaceholder>{};
+  final _cache = <(CapturePlaceholder, _Look), RenderedCapturePlaceholder>{};
 
-  bool _watchingBrightness = false;
+  bool _watchingLook = false;
 
   /// The placeholder used everywhere a route doesn't set its own.
   Future<bool> setAppPlaceholder(CapturePlaceholder? placeholder) {
@@ -80,34 +79,32 @@ class CapturePlaceholderController with WidgetsBindingObserver {
 
   CapturePlaceholder? get _wanted => _route ?? _app;
 
-  Future<bool> _sync({bool force = false}) {
-    if (!force && _queued == 0 && _wanted == _shown) {
+  Future<bool> _sync() {
+    if (_queued == 0 &&
+        _wanted == _shown &&
+        _currentLook(_wanted) == _shownLook) {
       return SynchronousFuture<bool>(true);
     }
     final previous = _queued == 0 ? Future<bool>.value(true) : _pending;
     _queued++;
     final next = previous
         .catchError((Object _) => false)
-        .then((_) => _apply(force: force))
+        .then((_) => _apply())
         .whenComplete(() => _queued--);
     _pending = next;
     return next;
   }
 
-  Future<bool> _apply({required bool force}) async {
+  Future<bool> _apply() async {
     final wanted = _wanted;
-    final brightness = _platformBrightness;
-    if (wanted == _shown &&
-        (wanted?.builder == null || brightness == _shownBrightness) &&
-        !force) {
-      return true;
-    }
+    final look = _currentLook(wanted);
+    if (wanted == _shown && look == _shownLook) return true;
     final platform = SecureScreenPrivacyPlatform.instance;
     final bool result;
     if (wanted == null) {
       result = await platform.clearCapturePlaceholder();
     } else {
-      final rendered = await _rendered(wanted, brightness);
+      final rendered = await _rendered(wanted, look!);
       result = await platform.setCapturePlaceholder(
         image: rendered.png,
         scale: rendered.scale,
@@ -115,24 +112,27 @@ class CapturePlaceholderController with WidgetsBindingObserver {
       );
     }
     _shown = wanted;
-    _shownBrightness = brightness;
-    // Only a custom widget can look different in dark mode.
-    if (wanted?.builder != null) {
-      _watchBrightness();
+    _shownLook = look;
+    if (wanted != null) {
+      _watchLook();
     } else {
-      _stopWatchingBrightness();
+      _stopWatchingLook();
     }
     return result;
   }
 
   Future<RenderedCapturePlaceholder> _rendered(
     CapturePlaceholder placeholder,
-    Brightness brightness,
+    _Look look,
   ) async {
-    final key = (placeholder, brightness);
+    final key = (placeholder, look);
     final cached = _cache.remove(key);
     if (cached != null) return _cache[key] = cached;
-    final rendered = await _renderer(placeholder, brightness);
+    final rendered = await _renderer(
+      placeholder,
+      look.brightness ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
     _cache[key] = rendered;
     while (_cache.length > 8) {
       _cache.remove(_cache.keys.first);
@@ -140,24 +140,46 @@ class CapturePlaceholderController with WidgetsBindingObserver {
     return rendered;
   }
 
-  static Brightness get _platformBrightness =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness;
-
-  void _watchBrightness() {
-    if (_watchingBrightness) return;
-    WidgetsBinding.instance.addObserver(this);
-    _watchingBrightness = true;
+  // What the picture depends on besides the placeholder itself. Before, only
+  // dark/light mode was watched (for a custom widget), so a placeholder kept
+  // the old language, text direction or font size until the app restarted.
+  static _Look? _currentLook(CapturePlaceholder? placeholder) {
+    if (placeholder == null) return null;
+    final dispatcher = WidgetsBinding.instance.platformDispatcher;
+    return (
+      // Only a custom widget can look different in dark mode.
+      brightness: placeholder.builder != null
+          ? dispatcher.platformBrightness
+          : null,
+      locale: dispatcher.locale,
+      textScale: dispatcher.textScaleFactor,
+    );
   }
 
-  void _stopWatchingBrightness() {
-    if (!_watchingBrightness) return;
+  void _watchLook() {
+    if (_watchingLook) return;
+    WidgetsBinding.instance.addObserver(this);
+    _watchingLook = true;
+  }
+
+  void _stopWatchingLook() {
+    if (!_watchingLook) return;
     WidgetsBinding.instance.removeObserver(this);
-    _watchingBrightness = false;
+    _watchingLook = false;
   }
 
   @override
-  void didChangePlatformBrightness() {
-    _sync(force: true).catchError((Object error, StackTrace stack) {
+  void didChangePlatformBrightness() => _redraw();
+
+  @override
+  void didChangeLocales(List<ui.Locale>? locales) => _redraw();
+
+  @override
+  void didChangeTextScaleFactor() => _redraw();
+
+  // Redraws only when the picture would change ([_apply] compares the look).
+  void _redraw() {
+    _sync().catchError((Object error, StackTrace stack) {
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -180,7 +202,28 @@ Future<RenderedCapturePlaceholder> _renderForView(
     placeholder,
     view: placeholderView(dispatcher.implicitView, dispatcher.views),
     brightness: brightness,
+    appContext: placeholderAppContext(WidgetsBinding.instance.rootElement),
   );
+}
+
+/// A context inside the app for the placeholder to take the app's
+/// localizations and themes from: the first [Navigator] under [root], which
+/// sits below `MaterialApp`/`WidgetsApp` (also with a router). Null before
+/// the app is built or when it has no Navigator.
+@visibleForTesting
+BuildContext? placeholderAppContext(Element? root) {
+  BuildContext? found;
+  void visit(Element element) {
+    if (found != null) return;
+    if (element is StatefulElement && element.state is NavigatorState) {
+      found = element;
+      return;
+    }
+    element.visitChildElements(visit);
+  }
+
+  if (root != null) visit(root);
+  return found;
 }
 
 /// The view to draw the placeholder for: the app's own view, else the first
@@ -196,3 +239,7 @@ ui.FlutterView placeholderView(
   }
   return view;
 }
+
+// What a drawn placeholder depends on besides its own fields. brightness is
+// null for a placeholder that looks the same in dark and light mode.
+typedef _Look = ({Brightness? brightness, ui.Locale locale, double textScale});
