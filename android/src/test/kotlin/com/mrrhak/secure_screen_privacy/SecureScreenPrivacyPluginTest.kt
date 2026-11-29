@@ -84,6 +84,7 @@ internal class SecureScreenPrivacyPluginTest {
     fun disableCaptureProtection_withActivity_clearsFlagSecureAndReturnsTrue() {
         val plugin = SecureScreenPrivacyPlugin()
         val (_, mockWindow) = attachActivity(plugin)
+        plugin.enableCaptureProtection()
 
         assertTrue(plugin.disableCaptureProtection())
 
@@ -462,6 +463,26 @@ internal class SecureScreenPrivacyPluginTest {
     }
 
     @Test
+    fun screenshotEventDeduper_slowBurstForTheSameImage_isCollapsedToOne() {
+        val deduper = ScreenshotEventDeduper(1_500L, 10_000L)
+        val row = "content://media/external/images/media/42"
+        assertTrue(deduper.shouldEmit(10_000L, row)) // pending insert
+        // A slow device writes the file 3 s later: still the same screenshot.
+        assertFalse(deduper.shouldEmit(13_000L, row))
+        // Another image just after the time window is a new screenshot.
+        assertTrue(deduper.shouldEmit(13_100L, "content://media/external/images/media/43"))
+        // The same row much later (an edit, say) counts again.
+        assertTrue(deduper.shouldEmit(30_000L, "content://media/external/images/media/43"))
+    }
+
+    @Test
+    fun screenshotEventDeduper_unknownRow_usesTheTimeWindowOnly() {
+        val deduper = ScreenshotEventDeduper(1_500L, 10_000L)
+        assertTrue(deduper.shouldEmit(10_000L, null))
+        assertTrue(deduper.shouldEmit(13_000L, null))
+    }
+
+    @Test
     fun screenshotEventDeduper_clockGoingBackwards_emits() {
         val deduper = ScreenshotEventDeduper(1_500L)
         assertTrue(deduper.shouldEmit(10_000L))
@@ -692,17 +713,75 @@ internal class SecureScreenPrivacyPluginTest {
     }
 
     @Test
-    fun secureWindowOwners_wantedWhileAnyOwnerWantsIt() {
+    fun secureWindowOwners_clearedOnlyWhenTheLastOwnerLetsGo() {
         val owners = SecureWindowOwners<Any>()
         val window = Any()
         val a = Any()
         val b = Any()
 
-        assertTrue(owners.update(window, a, true))
-        assertTrue(owners.update(window, b, true))
-        assertTrue(owners.update(window, a, false))
-        assertFalse(owners.update(window, b, false))
-        assertFalse(owners.update(window, a, false))
-        assertFalse(owners.update(Any(), a, false))
+        assertEquals(SecureFlagChange.ADD, owners.update(window, a, true))
+        assertEquals(SecureFlagChange.ADD, owners.update(window, b, true))
+        assertEquals(SecureFlagChange.KEEP, owners.update(window, a, false))
+        assertEquals(SecureFlagChange.CLEAR, owners.update(window, b, false))
+        // Nobody holds it any more, so nothing set by a plugin is left to clear.
+        assertEquals(SecureFlagChange.KEEP, owners.update(window, a, false))
+        assertEquals(SecureFlagChange.KEEP, owners.update(Any(), a, false))
+    }
+
+    @Test
+    fun secureWindowOwners_leavesTheAppsOwnFlagOn() {
+        val owners = SecureWindowOwners<Any>()
+        val window = Any()
+        val a = Any()
+
+        assertEquals(SecureFlagChange.ADD, owners.update(window, a, true) { true })
+        assertEquals(SecureFlagChange.LEAVE_TO_APP, owners.update(window, a, false) { true })
+        // Taken again after the app cleared its flag: cleared on release.
+        assertEquals(SecureFlagChange.ADD, owners.update(window, a, true) { false })
+        assertEquals(SecureFlagChange.CLEAR, owners.update(window, a, false))
+    }
+
+    private fun windowWithAppsFlagSecure(window: Window) {
+        val attributes = Mockito.mock(WindowManager.LayoutParams::class.java)
+        attributes.flags = WindowManager.LayoutParams.FLAG_SECURE
+        Mockito.`when`(window.attributes).thenReturn(attributes)
+    }
+
+    @Test
+    fun disableCaptureProtection_neverEnabled_leavesTheAppsOwnFlag() {
+        // The navigator observer turns protection off for an unprotected
+        // first route; the app set FLAG_SECURE itself in onCreate.
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        windowWithAppsFlagSecure(window)
+
+        plugin.disableCaptureProtection()
+        plugin.disableAppSwitcherProtection()
+
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
+    }
+
+    @Test
+    fun disableCaptureProtection_afterEnabling_keepsTheAppsOwnFlag() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+        windowWithAppsFlagSecure(window)
+
+        plugin.enableCaptureProtection()
+        plugin.disableCaptureProtection()
+        plugin.enableAppSwitcherProtection(colorOptions())
+        plugin.onDetachedFromActivity()
+
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
+    }
+
+    @Test
+    fun disableCaptureProtection_neverEnabled_withNoAppFlag_clearsNothing() {
+        val plugin = SecureScreenPrivacyPlugin()
+        val (_, window) = attachActivity(plugin)
+
+        plugin.disableCaptureProtection()
+
+        Mockito.verify(window, Mockito.never()).clearFlags(Mockito.anyInt())
     }
 }
