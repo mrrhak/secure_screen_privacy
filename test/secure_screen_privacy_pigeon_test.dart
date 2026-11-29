@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secure_screen_privacy/secure_screen_privacy.dart';
@@ -298,6 +300,29 @@ void main() {
         await again.cancel();
       },
     );
+
+    // A stream that ends cancels its subscription, so the listener is
+    // counted out as when it cancels itself.
+    test('a stream native ended is not replayed to a later listener', () async {
+      final done = Completer<void>();
+      final sub = platform.screenRecordingEvents.listen(
+        (_) {},
+        onDone: done.complete,
+      );
+      await settle();
+      sinks.single.endOfStream();
+      await done.future;
+
+      final later = <ScreenRecordingState>[];
+      final again = platform.screenRecordingEvents.listen(
+        (e) => later.add(e.state),
+      );
+      await settle();
+
+      // The ended stream's "recording" isn't replayed as if it were current.
+      expect(later, isEmpty);
+      await Future.wait([sub.cancel(), again.cancel()]);
+    });
 
     test('errors from native reach every listener', () async {
       final errors = <Object>[];

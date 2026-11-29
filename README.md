@@ -241,6 +241,11 @@ await privacy.setCapturePlaceholder(
   is a still picture: animations don't play in it.
 - A route can show its own with `SecureRouteConfig(captureProtection: true,
   capturePlaceholder: ...)`; other routes use the one set here.
+- Two placeholders are the same only when their `builder` is the same
+  function. Use a top-level or static function (or a `const`
+  placeholder), not an inline `(context) => ...` made inside `build()`:
+  a new closure on each build counts as a new placeholder, so it is drawn
+  again on every route change instead of once.
 - Pass `null` to go back to black.
 - **Android** can't show anything custom there: the call is accepted and
   returns `true`, screenshots stay blocked and recordings stay black.
