@@ -99,7 +99,7 @@ class CapturePlaceholder {
 
   /// Colour of [icon] and [text]. When null: white or near-black, whichever
   /// reads best on the card (or on [backgroundColor] without one); on a
-  /// card that follows the app's theme, the app's own icon colour.
+  /// card that follows the app's theme, the app's own icon or text colour.
   final Color? foregroundColor;
 
   /// Changes to the text style (size, weight, font...). Its colour, when set,
@@ -115,7 +115,8 @@ class CapturePlaceholder {
   /// Colour of the rounded card the icon or image and the text sit on, as
   /// wide as the screen allows less a 32 margin. Defaults to
   /// [defaultCardColor]. When null, the card follows the app's own light or
-  /// dark theme (read from the app's icon colour, else the device's mode).
+  /// dark theme (read from the app's icon or text colour, so it works in a
+  /// `MaterialApp` and a `CupertinoApp`; else the device's mode).
   /// A see-through colour (`Color(0x00000000)`) shows no card.
   final Color? cardColor;
 
