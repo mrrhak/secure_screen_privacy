@@ -450,7 +450,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // The shield could not move the window under the secure field when it was
   // made (the window had no parent layer yet, e.g. not shown). Before, it was
   // never tried again: the same window returned early above, so the screen
-  // stayed capturable while protection reported on. Now each attach (become
+  // could still be captured while protection reported on. Each attach (become
   // active, the own window moving, enabling again) tries again.
   private func retryShieldInstall() {
     guard let shield = shield, !shield.isInstalled else { return }
