@@ -673,6 +673,26 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(events.count, 2)
   }
 
+  // A screenshot queued for the old listener, then a quick cancel and
+  // listen again before the main queue ran: it must not reach the new one.
+  func testScreenshotQueuedBeforeRelisten_doesNotReachTheNewListener() {
+    let plugin = SecureScreenPrivacyPlugin()
+    var old = 0
+    var new = 0
+    plugin.handleScreenshotListen { _ in old += 1 }
+    plugin.handleScreenshotTaken()
+    plugin.handleScreenshotCancel()
+    plugin.handleScreenshotListen { _ in new += 1 }
+    defer { plugin.handleScreenshotCancel() }
+    drainMainQueue()
+
+    XCTAssertEqual(old, 0)
+    XCTAssertEqual(new, 0)
+    plugin.handleScreenshotTaken()
+    drainMainQueue()
+    XCTAssertEqual(new, 1)
+  }
+
   // A screenshot of another app, taken while this app keeps running in the
   // background, must not be reported.
   func testScreenshotWhileInBackground_isNotReported() {
@@ -758,6 +778,26 @@ class RunnerTests: XCTestCase {
 
     XCTAssertEqual(events.count, 1)
     XCTAssertEqual(events.first?.isRecording, scene.screen.isCaptured)
+  }
+
+  // The old listener's first state was still queued when it was cancelled
+  // and a new one listened: the new listener gets only its own first state.
+  func testRecordingStateQueuedBeforeRelisten_doesNotReachTheNewListener() {
+    let plugin = SecureScreenPrivacyPlugin()
+    var recording = true
+    plugin.screenCapturedProvider = { recording }
+    var old: [ScreenRecordingEventMessage] = []
+    var new: [ScreenRecordingEventMessage] = []
+
+    plugin.handleRecordingListen { old.append($0) }
+    plugin.handleRecordingCancel()
+    recording = false
+    plugin.handleRecordingListen { new.append($0) }
+    defer { plugin.handleRecordingCancel() }
+    drainMainQueue()
+
+    XCTAssertTrue(old.isEmpty)
+    XCTAssertEqual(new.map(\.isRecording), [false])
   }
 
   // MARK: - Engine detach and engines sharing a window (add-to-app)

@@ -55,6 +55,13 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   var appOnScreenProvider: () -> Bool = { SecureScreenPrivacyPlugin.isAppOnScreen() }
   private var screenRecordingEventSink: ((ScreenRecordingEventMessage) -> Void)?
   private var isRecordingListening = false
+  // Bumped on every listen and cancel. An event is sent from an async block
+  // on the main queue; one queued before a quick cancel and listen again
+  // reached the new listener as if it were its own (an old screenshot, or a
+  // recording state ahead of the new listener's first one). Each block keeps
+  // the subscription it was made for and sends nothing once that has ended.
+  private var screenshotSubscription = 0
+  private var recordingSubscription = 0
   // Drops a recording state equal to the last one sent (see
   // emitScreenRecordingEvent).
   var screenRecordingStateDeduper = ScreenRecordingStateDeduper()
@@ -194,6 +201,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   func handleScreenshotListen(_ sink: @escaping (ScreenshotEventMessage) -> Void) {
     screenshotEventSink = sink
+    screenshotSubscription += 1
     screenshotDeduper.reset()
     NotificationCenter.default.addObserver(
       self,
@@ -205,6 +213,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   func handleScreenshotCancel() {
     NotificationCenter.default.removeObserver(self, name: UIApplication.userDidTakeScreenshotNotification, object: nil)
+    screenshotSubscription += 1
     screenshotEventSink = nil
   }
 
@@ -228,8 +237,10 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     guard appOnScreenProvider() else { return }
     guard screenshotDeduper.shouldEmit(at: ProcessInfo.processInfo.systemUptime) else { return }
     let millis = Int64(Date().timeIntervalSince1970 * 1000)
+    let subscription = screenshotSubscription
     DispatchQueue.main.async { [weak self] in
-      self?.screenshotEventSink?(ScreenshotEventMessage(timestampMillis: millis))
+      guard let self = self, self.screenshotSubscription == subscription else { return }
+      self.screenshotEventSink?(ScreenshotEventMessage(timestampMillis: millis))
     }
   }
 
@@ -260,8 +271,11 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // reports both start and stop transitions correctly - unlike Android 14,
   // there's no "stuck true" problem here.
 
-  private var isScreenCaptured: Bool {
-    recordingCheckScene()?.screen.isCaptured ?? false
+  private var isScreenCaptured: Bool { screenCapturedProvider() }
+
+  // Whether this app's screen is being recorded or mirrored; replaced in tests.
+  lazy var screenCapturedProvider: () -> Bool = { [unowned self] in
+    self.recordingCheckScene()?.screen.isCaptured ?? false
   }
 
   // The scene whose screen says whether this app is being recorded or
@@ -289,6 +303,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   func handleRecordingListen(_ sink: @escaping (ScreenRecordingEventMessage) -> Void) {
     screenRecordingEventSink = sink
     isRecordingListening = true
+    recordingSubscription += 1
     // A new subscriber always gets the current state first.
     screenRecordingStateDeduper.reset()
     NotificationCenter.default.addObserver(
@@ -305,6 +320,7 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   func handleRecordingCancel() {
     NotificationCenter.default.removeObserver(self, name: UIScreen.capturedDidChangeNotification, object: nil)
     isRecordingListening = false
+    recordingSubscription += 1
     screenRecordingEventSink = nil
   }
 
@@ -322,8 +338,11 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // touched from two threads.
   private func emitScreenRecordingEvent(_ isRecording: Bool) {
     let millis = Int64(Date().timeIntervalSince1970 * 1000)
+    let subscription = recordingSubscription
     DispatchQueue.main.async { [weak self] in
-      guard let self = self, self.screenRecordingStateDeduper.shouldEmit(isRecording) else { return }
+      guard let self = self, self.recordingSubscription == subscription,
+        self.screenRecordingStateDeduper.shouldEmit(isRecording)
+      else { return }
       self.screenRecordingEventSink?(
         ScreenRecordingEventMessage(isRecording: isRecording, timestampMillis: millis))
     }

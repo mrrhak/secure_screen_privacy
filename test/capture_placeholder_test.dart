@@ -849,6 +849,30 @@ void main() {
       });
     });
 
+    testWidgets('every helper made for a drawing is disposed', (tester) async {
+      final created = <Object>{};
+      final disposed = <Object>{};
+      void track(ObjectEvent event) {
+        if (event.object is! FocusManager) return;
+        (event is ObjectCreated ? created : disposed).add(event.object);
+      }
+
+      FlutterMemoryAllocations.instance.addListener(track);
+      addTearDown(
+        () => FlutterMemoryAllocations.instance.removeListener(track),
+      );
+      await tester.runAsync(() async {
+        await renderCapturePlaceholder(
+          const CapturePlaceholder(text: 'Hidden'),
+          view: tester.view,
+          brightness: Brightness.dark,
+        );
+      });
+
+      expect(created, isNotEmpty);
+      expect(disposed, containsAll(created));
+    });
+
     testWidgets('an image is loaded and fitted in iconSize', (tester) async {
       await tester.runAsync(() async {
         // A 10x10 PNG drawn here, shown in a 40x40 box.

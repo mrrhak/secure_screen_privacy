@@ -218,8 +218,10 @@ Future<RenderedCapturePlaceholder> _draw(
   renderView.prepareInitialFrame();
 
   var dirty = false;
+  // Disposed below. Before, a new one was left behind on every drawing.
+  final focusManager = FocusManager();
   final buildOwner = BuildOwner(
-    focusManager: FocusManager(),
+    focusManager: focusManager,
     onBuildScheduled: () => dirty = true,
   );
   final root = RenderObjectToWidgetAdapter<RenderBox>(
@@ -275,6 +277,7 @@ Future<RenderedCapturePlaceholder> _draw(
       container: boundary,
     ).attachToRenderTree(buildOwner, root);
     buildOwner.finalizeTree();
+    focusManager.dispose();
     renderView.child = null;
     pipelineOwner.rootNode = null;
     pipelineOwner.dispose();
