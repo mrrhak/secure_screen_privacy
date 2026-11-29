@@ -119,8 +119,6 @@ class SecureScreenPrivacyPlugin :
 
     // SecureScreenPrivacyPluginApi (Pigeon host API)
 
-    override fun getPlatformVersion(): String = "Android ${Build.VERSION.RELEASE}"
-
     override fun enableCaptureProtection(): Boolean = setCaptureProtection(true)
 
     override fun disableCaptureProtection(): Boolean = setCaptureProtection(false)

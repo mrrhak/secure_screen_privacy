@@ -462,8 +462,6 @@ var messagesPigeonMethodCodec = FlutterStandardMethodCodec(readerWriter: Message
 ///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol SecureScreenPrivacyPluginApi {
-  /// Returns the system version of the host platform.
-  func getPlatformVersion() throws -> String
   func enableCaptureProtection() throws -> Bool
   func disableCaptureProtection() throws -> Bool
   func isCaptureProtectionEnabled() throws -> Bool
@@ -488,20 +486,6 @@ class SecureScreenPrivacyPluginApiSetup {
   /// Sets up an instance of `SecureScreenPrivacyPluginApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: SecureScreenPrivacyPluginApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    /// Returns the system version of the host platform.
-    let getPlatformVersionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.getPlatformVersion\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
-    if let api = api {
-      getPlatformVersionChannel.setMessageHandler { _, reply in
-        do {
-          let result = try api.getPlatformVersion()
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
-        }
-      }
-    } else {
-      getPlatformVersionChannel.setMessageHandler(nil)
-    }
     let enableCaptureProtectionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.enableCaptureProtection\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       enableCaptureProtectionChannel.setMessageHandler { _, reply in

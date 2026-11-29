@@ -10,9 +10,6 @@ class _RecordingPlatform extends SecureScreenPrivacyPlatform
   final List<String> calls = [];
 
   @override
-  Future<String?> getPlatformVersion() => Future.value('42');
-
-  @override
   Future<bool> enableCaptureProtection() async {
     calls.add('enableCaptureProtection');
     return true;
@@ -67,9 +64,6 @@ class _DelayedRecordingPlatform extends SecureScreenPrivacyPlatform
   }
 
   @override
-  Future<String?> getPlatformVersion() => Future.value('42');
-
-  @override
   Future<bool> enableCaptureProtection() => _record('enableCaptureProtection');
 
   @override
@@ -102,9 +96,6 @@ class _ThrowsOncePlatform extends SecureScreenPrivacyPlatform
     with MockPlatformInterfaceMixin {
   final List<String> calls = [];
   bool _threw = false;
-
-  @override
-  Future<String?> getPlatformVersion() => Future.value('42');
 
   @override
   Future<bool> enableCaptureProtection() async {

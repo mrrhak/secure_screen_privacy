@@ -93,9 +93,6 @@ class PigeonSecureScreenPrivacy extends SecureScreenPrivacyPlatform {
       _screenRecordingEvents;
 
   @override
-  Future<String?> getPlatformVersion() => _hostApi.getPlatformVersion();
-
-  @override
   Future<bool> enableCaptureProtection() => _hostApi.enableCaptureProtection();
 
   @override

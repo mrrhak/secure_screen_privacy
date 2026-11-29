@@ -25,13 +25,6 @@ import kotlin.test.assertTrue
 
 internal class SecureScreenPrivacyPluginTest {
     @Test
-    fun getPlatformVersion_returnsExpectedValue() {
-        val plugin = SecureScreenPrivacyPlugin()
-
-        assertEquals("Android " + android.os.Build.VERSION.RELEASE, plugin.getPlatformVersion())
-    }
-
-    @Test
     fun reset_turnsOffWhatThePluginTurnedOn() {
         val plugin = SecureScreenPrivacyPlugin()
         val (_, window) = attachActivity(plugin)

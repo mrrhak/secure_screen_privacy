@@ -29,13 +29,6 @@ export 'secure_screen_privacy_navigator_observer.dart';
 /// these methods turned on. Use one or the other for a given setting, or put
 /// the protection you always want in the observer's `defaultConfig`.
 class SecureScreenPrivacy {
-  /// The OS name and version, for example `Android 14` or `iOS 18.0`.
-  ///
-  /// Mostly useful to check that the plugin is wired up.
-  Future<String?> getPlatformVersion() {
-    return SecureScreenPrivacyPlatform.instance.getPlatformVersion();
-  }
-
   /// Blocks screenshots and screen recording of the app until
   /// [disableCaptureProtection] is called.
   ///
