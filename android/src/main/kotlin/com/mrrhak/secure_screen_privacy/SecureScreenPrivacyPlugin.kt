@@ -695,21 +695,27 @@ class SecureScreenPrivacyPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        // Safety net if onDetachedFromActivity never fired.
+        // Safety net if onDetachedFromActivity never fired: let go of
+        // everything registered on the Activity, as onDetachedFromActivity
+        // does. These need the Activity, so they run before activity = null
+        // below; before, they ran after it and left the Activity's callbacks
+        // registered.
         releaseActivityProtection()
+        isScreenshotListening = false
+        isRecordingListening = false
+        unregisterScreenshotCaptureCallback() // safety net if onCancel never fired
+        unregisterScreenRecordingCallbacks() // safety net if onCancel never fired
+        unregisterTaskColorCallbacks(activity)
+        detachActivityVisibility()
         activity = null
         SecureScreenPrivacyPluginApi.setUp(binding.binaryMessenger, null)
         screenshotEventChannel?.setStreamHandler(null)
         screenshotEventChannel = null
-        isScreenshotListening = false
-        unregisterScreenshotCaptureCallback() // safety net if onCancel never fired
         unregisterScreenshotObserver() // safety net if onCancel never fired
         screenshotEventSink = null
         screenRecordingEventChannel?.setStreamHandler(null)
         screenRecordingEventChannel = null
-        unregisterScreenRecordingCallbacks() // safety net if onCancel never fired
         screenRecordingEventSink = null
-        isRecordingListening = false
     }
 
     // ActivityAware
