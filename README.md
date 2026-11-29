@@ -209,6 +209,21 @@ Future<void> main() async {
 }
 ```
 
+To put the icon and text on a rounded card, give it a `cardColor`
+(`cardBorderRadius` and `cardPadding` are optional):
+
+```dart
+const CapturePlaceholder(
+  icon: Icons.videocam_off_outlined,
+  iconSize: 32,
+  text: 'Due to security policy, the screenshot\nor screen recording is restricted.',
+  backgroundColor: Colors.black,
+  foregroundColor: Colors.white,
+  textStyle: TextStyle(fontSize: 16, height: 1.5),
+  cardColor: Color(0xFF1C1C1E), // cardBorderRadius: 24, cardPadding: ...
+)
+```
+
 For full control, build any widget. It gets your app's localizations
 (`AppLocalizations.of(context)` works), text direction and themes, and it
 is drawn again when the system switches between light and dark mode or

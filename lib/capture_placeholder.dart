@@ -19,6 +19,19 @@ import 'package:flutter/widgets.dart';
 /// )
 /// ```
 ///
+/// Give it a [cardColor] to put the icon and text on a rounded card:
+///
+/// ```dart
+/// const CapturePlaceholder(
+///   icon: Icons.videocam_off_outlined,
+///   iconSize: 32,
+///   text: 'Due to security policy, the screenshot\nor screen recording is restricted.',
+///   backgroundColor: Colors.black,
+///   foregroundColor: Colors.white,
+///   cardColor: Color(0xFF1C1C1E),
+/// )
+/// ```
+///
 /// [CapturePlaceholder.custom] shows any widget you build. The plugin draws
 /// it into a picture once (and again when the system switches between light
 /// and dark mode, so `MediaQuery.platformBrightnessOf(context)` works), then
@@ -36,6 +49,9 @@ class CapturePlaceholder {
     this.textStyle,
     this.iconSize = 64,
     this.spacing = 16,
+    this.cardColor,
+    this.cardBorderRadius = 24,
+    this.cardPadding = const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
   }) : assert(icon == null || image == null, 'Give an icon or an image.'),
        builder = null;
 
@@ -53,7 +69,10 @@ class CapturePlaceholder {
        foregroundColor = const Color(0xFF9E9E9E),
        textStyle = null,
        iconSize = 64,
-       spacing = 16;
+       spacing = 16,
+       cardColor = null,
+       cardBorderRadius = 24,
+       cardPadding = const EdgeInsets.symmetric(horizontal: 24, vertical: 28);
 
   /// An icon shown above [text], for example `Icons.phonelink_erase`.
   final IconData? icon;
@@ -81,6 +100,16 @@ class CapturePlaceholder {
   /// Space between the icon or image and the text.
   final double spacing;
 
+  /// When set, the icon or image and the text sit on a rounded card of this
+  /// colour, as wide as the screen allows less a margin. No card when null.
+  final Color? cardColor;
+
+  /// Corner radius of the card (see [cardColor]).
+  final double cardBorderRadius;
+
+  /// Space between the card's edge and its icon and text (see [cardColor]).
+  final EdgeInsetsGeometry cardPadding;
+
   /// Builds the content for [CapturePlaceholder.custom].
   final WidgetBuilder? builder;
 
@@ -96,6 +125,9 @@ class CapturePlaceholder {
           other.textStyle == textStyle &&
           other.iconSize == iconSize &&
           other.spacing == spacing &&
+          other.cardColor == cardColor &&
+          other.cardBorderRadius == cardBorderRadius &&
+          other.cardPadding == cardPadding &&
           other.builder == builder;
 
   @override
@@ -108,6 +140,9 @@ class CapturePlaceholder {
     textStyle,
     iconSize,
     spacing,
+    cardColor,
+    cardBorderRadius,
+    cardPadding,
     builder,
   );
 
