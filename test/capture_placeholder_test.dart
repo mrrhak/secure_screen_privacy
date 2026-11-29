@@ -301,7 +301,7 @@ void main() {
       expect(placeholder.backgroundColor, const Color(0xFF000000));
       expect(placeholder.foregroundColor, isNull);
       expect(placeholder.cardColor, const Color(0xFF1C1C1E));
-      expect(placeholder.iconSize, 32);
+      expect(placeholder.iconSize, 40);
       // Each part can be left out.
       const bare = CapturePlaceholder(icon: null, text: null);
       expect(bare.icon, isNull);
@@ -1013,16 +1013,16 @@ void main() {
         final pixels = (await image.toByteData())!;
         int alphaAt(int x, int y) =>
             pixels.getUint8((y * image.width + x) * 4 + 3);
-        final inset = (24 * ratio).round();
+        final inset = (32 * ratio).round();
 
-        // The whole shorter side: the card stretches to 24 of each edge.
+        // The whole shorter side: the card stretches to 32 of each edge.
         expect(image.width, side.round());
         // Its corner is rounded off (see-through), just inside it is the card.
         expect(alphaAt(inset, inset), 0);
         final mid = image.height ~/ 2;
         expect(alphaAt(inset + 1, mid), 255);
         expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
-        // Outside the card, the 24 margin is see-through too.
+        // Outside the card, the 32 margin is see-through too.
         expect(alphaAt(inset - 2, mid), 0);
         image.dispose();
       });
@@ -1118,7 +1118,7 @@ void main() {
         );
         final image = await decode(rendered.png);
         final pixels = (await image.toByteData())!;
-        final inset = (24 * tester.view.devicePixelRatio).round();
+        final inset = (32 * tester.view.devicePixelRatio).round();
         final mid = image.height ~/ 2;
         expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
         image.dispose();
@@ -1173,8 +1173,8 @@ void main() {
         final image = await decode(rendered.png);
         final ratio = tester.view.devicePixelRatio;
 
-        // 40, plus the card's 28 padding and the 24 margin above and below.
-        expect(image.height, (144 * ratio).round());
+        // 40, plus the card's 28 padding and the 32 margin above and below.
+        expect(image.height, (160 * ratio).round());
         image.dispose();
       });
     });

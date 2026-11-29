@@ -207,11 +207,11 @@ Change any part of it; pass `null` to leave the icon or text out:
 ```dart
 const CapturePlaceholder(
   icon: Icons.phonelink_erase, // or image: AssetImage('assets/logo.png')
-  iconSize: 32,
+  iconSize: 40,
   text: 'Nothing to see here',
   backgroundColor: Colors.black,
   foregroundColor: Colors.white, // icon and text; by default whatever reads best
-  textStyle: TextStyle(fontSize: 16, height: 1.5),
+  textStyle: TextStyle(fontSize: 14, height: 1.5),
   cardColor: Color(0xFF1C1C1E), // cardBorderRadius: 24, cardPadding: ...
 )
 ```
