@@ -143,11 +143,17 @@ class _RtlWidgetsLocalizations extends DefaultWidgetsLocalizations {
   TextDirection get textDirection => TextDirection.rtl;
 }
 
-Widget _app({required Widget home}) => WidgetsApp(
+Widget _app({required Widget home, Color? iconColor}) => WidgetsApp(
   color: const Color(0xFF000000),
   locale: const Locale('ar'),
   supportedLocales: const [Locale('ar')],
   localizationsDelegates: const [_StringsDelegate(), _RtlWidgetsDelegate()],
+  builder: iconColor == null
+      ? null
+      : (context, child) => IconTheme(
+          data: IconThemeData(color: iconColor),
+          child: child!,
+        ),
   onGenerateRoute: (settings) =>
       PageRouteBuilder<void>(pageBuilder: (_, _, _) => home),
 );
@@ -232,7 +238,7 @@ void main() {
           cardColor: Color(0xFF1C1C1E),
         ).hashCode,
       );
-      expect(card, isNot(const CapturePlaceholder(text: 'a')));
+      expect(card, isNot(const CapturePlaceholder(text: 'a', cardColor: null)));
       expect(
         card,
         isNot(
@@ -270,9 +276,11 @@ void main() {
     test('toString names the kind and its main fields', () {
       expect(
         _lock.toString(),
-        'CapturePlaceholder(icon: null, image: null, '
-        'text: Nothing to see here, backgroundColor: ${_lock.backgroundColor}, '
-        'foregroundColor: ${_lock.foregroundColor})',
+        'CapturePlaceholder(icon: ${CapturePlaceholder.defaultIcon}, '
+        'image: null, text: Nothing to see here, '
+        'backgroundColor: ${_lock.backgroundColor}, '
+        'foregroundColor: null, '
+        'cardColor: ${CapturePlaceholder.defaultCardColor})',
       );
       expect(
         CapturePlaceholder.custom(builder: (_) => const SizedBox()).toString(),
@@ -280,14 +288,24 @@ void main() {
       );
     });
 
-    test('an icon and an image together are refused', () {
+    test('by default: the security policy message on a dark card', () {
+      const placeholder = CapturePlaceholder();
       expect(
-        () => CapturePlaceholder(
-          icon: const IconData(0xe000),
-          image: MemoryImage(Uint8List(0)),
-        ),
-        throwsAssertionError,
+        placeholder.icon,
+        const IconData(0xf48b, fontFamily: 'MaterialIcons'),
       );
+      expect(
+        placeholder.text,
+        'Due to security policy, the screenshot\nor screen recording is restricted.',
+      );
+      expect(placeholder.backgroundColor, const Color(0xFF000000));
+      expect(placeholder.foregroundColor, isNull);
+      expect(placeholder.cardColor, const Color(0xFF1C1C1E));
+      expect(placeholder.iconSize, 32);
+      // Each part can be left out.
+      const bare = CapturePlaceholder(icon: null, text: null);
+      expect(bare.icon, isNull);
+      expect(bare.text, isNull);
     });
   });
 
@@ -455,6 +473,31 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(renderer.drawn, ['custom/light', 'custom/light']);
+    });
+
+    testWidgets('a card that follows the theme is drawn again for an app '
+        'theme and for dark mode', (tester) async {
+      final settings = ValueNotifier((
+        const Locale('en'),
+        const Color(0xFF000000),
+      ));
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(_switchingApp(settings));
+      await SecureScreenPrivacy().setCapturePlaceholder(
+        const CapturePlaceholder(cardColor: null),
+      );
+      await tester.pump();
+
+      settings.value = (settings.value.$1, const Color(0xFFFFFFFF));
+      await tester.pump();
+      await tester.pump();
+      expect(renderer.drawn, hasLength(2));
+
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pump();
+      expect(renderer.drawn, hasLength(3));
+      expect(renderer.drawn.last, endsWith('/dark'));
     });
 
     testWidgets('a simple placeholder is not drawn again for an app theme', (
@@ -941,10 +984,10 @@ void main() {
         final screen = tester.view.physicalSize;
 
         expect(rendered.scale, ratio);
-        expect(image.width, greaterThan(0));
-        expect(image.height, greaterThan(64 * ratio));
-        // Smaller than the screen: only the content, not the background.
-        expect(image.width, lessThan(screen.shortestSide));
+        // The card spans the shorter side; it is only as tall as its content,
+        // not the whole background.
+        expect(image.width, screen.shortestSide.round());
+        expect(image.height, greaterThan(32 * ratio));
         expect(image.height, lessThan(screen.shortestSide));
         image.dispose();
       });
@@ -981,6 +1024,103 @@ void main() {
         expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
         // Outside the card, the 24 margin is see-through too.
         expect(alphaAt(inset - 2, mid), 0);
+        image.dispose();
+      });
+    });
+
+    test('colours: the default dark card with white text', () {
+      final colors = placeholderColors(
+        const CapturePlaceholder(),
+        brightness: Brightness.light,
+        appIconColor: const Color(0xFF000000),
+      );
+      expect(colors.card, const Color(0xFF1C1C1E));
+      expect(colors.foreground, const Color(0xFFFFFFFF));
+    });
+
+    test('colours: a card that follows the theme takes the app\'s mode', () {
+      const themed = CapturePlaceholder(cardColor: null);
+      // From the app's icon colour: dark icons mean a light app.
+      final light = placeholderColors(
+        themed,
+        brightness: Brightness.dark,
+        appIconColor: const Color(0xFF202020),
+      );
+      expect(light.card, const Color(0xFFF2F2F7));
+      expect(light.foreground, const Color(0xFF202020));
+      final dark = placeholderColors(
+        themed,
+        brightness: Brightness.light,
+        appIconColor: const Color(0xFFE0E0E0),
+      );
+      expect(dark.card, const Color(0xFF1C1C1E));
+      expect(dark.foreground, const Color(0xFFE0E0E0));
+      // Without an app theme, from the mode it is drawn for.
+      final device = placeholderColors(themed, brightness: Brightness.light);
+      expect(device.card, const Color(0xFFF2F2F7));
+      expect(device.foreground, const Color(0xFF1C1C1E));
+      expect(
+        placeholderColors(themed, brightness: Brightness.dark).card,
+        const Color(0xFF1C1C1E),
+      );
+    });
+
+    test(
+      'colours: a set foreground wins, and text reads on what is under it',
+      () {
+        expect(
+          placeholderColors(
+            const CapturePlaceholder(
+              cardColor: null,
+              foregroundColor: Color(0xFFFF0000),
+            ),
+            brightness: Brightness.light,
+            appIconColor: const Color(0xFF000000),
+          ).foreground,
+          const Color(0xFFFF0000),
+        );
+        // A see-through card on white: dark text.
+        expect(
+          placeholderColors(
+            const CapturePlaceholder(
+              cardColor: Color(0x00000000),
+              backgroundColor: Color(0xFFFFFFFF),
+            ),
+            brightness: Brightness.dark,
+          ).foreground,
+          const Color(0xFF1C1C1E),
+        );
+        // A custom widget has no card; its default text reads on the
+        // background.
+        final custom = placeholderColors(
+          CapturePlaceholder.custom(builder: (_) => const SizedBox()),
+          brightness: Brightness.light,
+        );
+        expect(custom.card, isNull);
+        expect(custom.foreground, const Color(0xFFFFFFFF));
+      },
+    );
+
+    testWidgets('a card that follows the theme reads the app\'s theme', (
+      tester,
+    ) async {
+      // A dark app (light icons) on a light device: a dark card.
+      await tester.pumpWidget(
+        _app(home: const SizedBox(), iconColor: const Color(0xFFFFFFFF)),
+      );
+      final context = placeholderAppContext(tester.binding.rootElement);
+      await tester.runAsync(() async {
+        final rendered = await renderCapturePlaceholder(
+          const CapturePlaceholder(cardColor: null, icon: null),
+          view: tester.view,
+          brightness: Brightness.light,
+          appContext: context,
+        );
+        final image = await decode(rendered.png);
+        final pixels = (await image.toByteData())!;
+        final inset = (24 * tester.view.devicePixelRatio).round();
+        final mid = image.height ~/ 2;
+        expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
         image.dispose();
       });
     });
@@ -1025,6 +1165,7 @@ void main() {
           CapturePlaceholder(
             image: MemoryImage(bytes!.buffer.asUint8List()),
             iconSize: 40,
+            text: null,
           ),
           view: tester.view,
           brightness: Brightness.light,
@@ -1032,9 +1173,8 @@ void main() {
         final image = await decode(rendered.png);
         final ratio = tester.view.devicePixelRatio;
 
-        // 40 plus 24 padding on each side.
-        expect(image.width, (88 * ratio).round());
-        expect(image.height, (88 * ratio).round());
+        // 40, plus the card's 28 padding and the 24 margin above and below.
+        expect(image.height, (144 * ratio).round());
         image.dispose();
       });
     });

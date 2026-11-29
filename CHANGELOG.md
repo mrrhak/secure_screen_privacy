@@ -10,8 +10,9 @@ First release. One API for screen privacy on Android and iOS.
   `disableCaptureProtection` and `isCaptureProtectionEnabled`. Screenshots and
   recordings of the app come out blank.
 - **Your own message in screenshots and recordings (iOS):**
-  `setCapturePlaceholder` with a `CapturePlaceholder` (icon or image, text,
-  colours, text style, an optional rounded card) or
+  `setCapturePlaceholder` with a `CapturePlaceholder` (by default a dark
+  card with a security policy message; change the icon or image, text,
+  colours, text style or card, or let the card follow the app's theme) or
   `CapturePlaceholder.custom` (any widget) shows it instead of black while
   capture protection is on. Per route with
   `SecureRouteConfig.capturePlaceholder`. Android accepts it and stays black.

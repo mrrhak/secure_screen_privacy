@@ -40,6 +40,14 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
 
   // Read now, before the image load below, while appContext is in the tree.
   final inApp = _inApp(appContext, locale: view.platformDispatcher.locale);
+  final colors = placeholderColors(
+    placeholder,
+    brightness: brightness,
+    appIconColor: appContext
+        ?.findAncestorWidgetOfExactType<IconTheme>()
+        ?.data
+        .color,
+  );
 
   ui.Image? loadedImage;
   final imageProvider = placeholder.image;
@@ -61,16 +69,17 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
       child: inApp(
         DefaultTextStyle(
           style: TextStyle(
-            color: placeholder.foregroundColor,
-            fontSize: 18,
+            color: colors.foreground,
+            fontSize: 16,
+            height: 1.5,
           ).merge(placeholder.textStyle),
           textAlign: TextAlign.center,
           child: IconTheme(
             data: IconThemeData(
-              color: placeholder.foregroundColor,
+              color: colors.foreground,
               size: placeholder.iconSize,
             ),
-            child: _content(placeholder, loadedImage),
+            child: _content(placeholder, loadedImage, colors.card),
           ),
         ),
       ),
@@ -116,7 +125,46 @@ TextDirection textDirectionOf(ui.Locale locale) =>
     ? TextDirection.rtl
     : TextDirection.ltr;
 
-Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
+/// The card and the icon-and-text colours [placeholder] is drawn with.
+///
+/// A null [CapturePlaceholder.cardColor] follows the app's light or dark
+/// theme: dark when the app's icon colour ([appIconColor], from the app's
+/// `Theme`) is light, else from [brightness] when the app has none. A null
+/// [CapturePlaceholder.foregroundColor] is the app's icon colour on such a
+/// card, else white or near-black, whichever reads best.
+@visibleForTesting
+({Color? card, Color foreground}) placeholderColors(
+  CapturePlaceholder placeholder, {
+  required Brightness brightness,
+  Color? appIconColor,
+}) {
+  Color? card;
+  if (placeholder.builder == null) {
+    final dark = appIconColor != null
+        ? appIconColor.computeLuminance() > 0.5
+        : brightness == Brightness.dark;
+    card = placeholder.cardColor ?? (dark ? _darkCard : _lightCard);
+  }
+  final themed = placeholder.builder == null && placeholder.cardColor == null;
+  final under = card == null
+      ? placeholder.backgroundColor
+      : Color.alphaBlend(card, placeholder.backgroundColor);
+  final foreground =
+      placeholder.foregroundColor ??
+      (themed && appIconColor != null
+          ? appIconColor
+          : under.computeLuminance() > 0.4
+          ? _darkText
+          : _lightText);
+  return (card: card, foreground: foreground);
+}
+
+const _darkCard = CapturePlaceholder.defaultCardColor;
+const _lightCard = Color(0xFFF2F2F7);
+const _darkText = Color(0xFF1C1C1E);
+const _lightText = Color(0xFFFFFFFF);
+
+Widget _content(CapturePlaceholder placeholder, ui.Image? image, Color? card) {
   final builder = placeholder.builder;
   if (builder != null) return Builder(builder: builder);
   final picture = image != null
@@ -139,23 +187,20 @@ Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
       if (text != null) Text(text),
     ],
   );
-  final cardColor = placeholder.cardColor;
   return Padding(
     padding: const EdgeInsets.all(24),
-    child: cardColor == null
-        ? column
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(placeholder.cardBorderRadius),
-            ),
-            child: Padding(
-              padding: placeholder.cardPadding,
-              // The card takes the full width, as a message box does,
-              // instead of shrinking to a short text.
-              child: SizedBox(width: double.infinity, child: column),
-            ),
-          ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: BorderRadius.circular(placeholder.cardBorderRadius),
+      ),
+      child: Padding(
+        padding: placeholder.cardPadding,
+        // The card takes the full width, as a message box does, instead of
+        // shrinking to a short text.
+        child: SizedBox(width: double.infinity, child: column),
+      ),
+    ),
   );
 }
 
