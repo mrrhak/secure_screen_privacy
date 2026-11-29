@@ -130,17 +130,32 @@ Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
       ? Icon(placeholder.icon)
       : null;
   final text = placeholder.text;
+  final column = Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ?picture,
+      if (picture != null && text != null)
+        SizedBox(height: placeholder.spacing),
+      if (text != null) Text(text),
+    ],
+  );
+  final cardColor = placeholder.cardColor;
   return Padding(
     padding: const EdgeInsets.all(24),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ?picture,
-        if (picture != null && text != null)
-          SizedBox(height: placeholder.spacing),
-        if (text != null) Text(text),
-      ],
-    ),
+    child: cardColor == null
+        ? column
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(placeholder.cardBorderRadius),
+            ),
+            child: Padding(
+              padding: placeholder.cardPadding,
+              // The card takes the full width, as a message box does,
+              // instead of shrinking to a short text.
+              child: SizedBox(width: double.infinity, child: column),
+            ),
+          ),
   );
 }
 

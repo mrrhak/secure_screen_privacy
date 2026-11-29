@@ -4,10 +4,15 @@ import 'package:secure_screen_privacy/secure_screen_privacy.dart';
 /// Shown instead of black in screenshots and recordings (iOS) wherever a
 /// route doesn't set its own. Set in main.dart.
 const appCapturePlaceholder = CapturePlaceholder(
-  icon: Icons.phonelink_erase,
-  text: 'Nothing to see here',
+  icon: Icons.videocam_off_outlined,
+  iconSize: 32,
+  text:
+      'Due to security policy, the screenshot '
+      'or screen recording is restricted.',
   backgroundColor: Color(0xFF000000),
-  foregroundColor: Color(0xFF9E9E9E),
+  foregroundColor: Color(0xFFFFFFFF),
+  textStyle: TextStyle(fontSize: 16, height: 1.5),
+  cardColor: Color(0xFF1C1C1E),
 );
 
 /// The Payment route's own placeholder, see `routePolicies`.

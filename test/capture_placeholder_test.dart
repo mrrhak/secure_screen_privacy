@@ -200,6 +200,42 @@ void main() {
       );
     });
 
+    test('the card fields take part in equality', () {
+      const card = CapturePlaceholder(text: 'a', cardColor: Color(0xFF1C1C1E));
+      expect(
+        card,
+        const CapturePlaceholder(text: 'a', cardColor: Color(0xFF1C1C1E)),
+      );
+      expect(
+        card.hashCode,
+        const CapturePlaceholder(
+          text: 'a',
+          cardColor: Color(0xFF1C1C1E),
+        ).hashCode,
+      );
+      expect(card, isNot(const CapturePlaceholder(text: 'a')));
+      expect(
+        card,
+        isNot(
+          const CapturePlaceholder(
+            text: 'a',
+            cardColor: Color(0xFF1C1C1E),
+            cardBorderRadius: 8,
+          ),
+        ),
+      );
+      expect(
+        card,
+        isNot(
+          const CapturePlaceholder(
+            text: 'a',
+            cardColor: Color(0xFF1C1C1E),
+            cardPadding: EdgeInsets.all(8),
+          ),
+        ),
+      );
+    });
+
     test('custom placeholders are equal only with the same builder', () {
       Widget build(BuildContext context) => const SizedBox();
       expect(
@@ -774,6 +810,41 @@ void main() {
         // Smaller than the screen: only the content, not the background.
         expect(image.width, lessThan(screen.shortestSide));
         expect(image.height, lessThan(screen.shortestSide));
+        image.dispose();
+      });
+    });
+
+    testWidgets('a card fills the width, with rounded see-through corners', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final rendered = await renderCapturePlaceholder(
+          const CapturePlaceholder(
+            icon: IconData(0xe000),
+            iconSize: 32,
+            text: 'Restricted',
+            cardColor: Color(0xFF1C1C1E),
+          ),
+          view: tester.view,
+          brightness: Brightness.dark,
+        );
+        final image = await decode(rendered.png);
+        final ratio = tester.view.devicePixelRatio;
+        final side = tester.view.physicalSize.shortestSide;
+        final pixels = (await image.toByteData())!;
+        int alphaAt(int x, int y) =>
+            pixels.getUint8((y * image.width + x) * 4 + 3);
+        final inset = (24 * ratio).round();
+
+        // The whole shorter side: the card stretches to 24 of each edge.
+        expect(image.width, side.round());
+        // Its corner is rounded off (see-through), just inside it is the card.
+        expect(alphaAt(inset, inset), 0);
+        final mid = image.height ~/ 2;
+        expect(alphaAt(inset + 1, mid), 255);
+        expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
+        // Outside the card, the 24 margin is see-through too.
+        expect(alphaAt(inset - 2, mid), 0);
         image.dispose();
       });
     });
