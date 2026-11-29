@@ -101,19 +101,38 @@ Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
   );
 }
 
+// How long a placeholder image may take to load. Before, there was no limit,
+// so an image that never loaded (a server that never answers) kept every
+// later placeholder change waiting behind it.
+@visibleForTesting
+Duration placeholderImageTimeout = const Duration(seconds: 10);
+
 Future<ui.Image> _load(ImageProvider provider, ImageConfiguration config) {
   final completer = Completer<ui.Image>();
   final stream = provider.resolve(config);
   late final ImageStreamListener listener;
+  late final Timer timer;
+  void finish(void Function() complete) {
+    timer.cancel();
+    stream.removeListener(listener);
+    if (!completer.isCompleted) complete();
+  }
+
   listener = ImageStreamListener(
-    (info, _) {
-      stream.removeListener(listener);
-      if (!completer.isCompleted) completer.complete(info.image);
-    },
-    onError: (error, stackTrace) {
-      stream.removeListener(listener);
-      if (!completer.isCompleted) completer.completeError(error, stackTrace);
-    },
+    (info, _) => finish(() => completer.complete(info.image)),
+    onError: (error, stackTrace) =>
+        finish(() => completer.completeError(error, stackTrace)),
+  );
+  timer = Timer(
+    placeholderImageTimeout,
+    () => finish(
+      () => completer.completeError(
+        TimeoutException(
+          'The capture placeholder image did not load.',
+          placeholderImageTimeout,
+        ),
+      ),
+    ),
   );
   stream.addListener(listener);
   return completer.future;

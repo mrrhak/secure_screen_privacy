@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import 'secure_screen_privacy.dart';
@@ -334,24 +336,23 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
   // here, so capture protection was never turned on for any protected route,
   // and the error was swallowed. Failures now go to FlutterError.onError.
   Future<void> _applyConfig(SecureRouteConfig config) async {
-    // Protection first, then the placeholder. Drawing a placeholder can take
-    // a while (up to 2 s while its images load), and before, protection only
-    // went on after it was drawn, so the protected route could be captured
-    // in the meantime. Now, for that short time, a capture may still show the
-    // previous placeholder (or black) instead. Without a route placeholder
-    // the app-wide one (SecureScreenPrivacy.setCapturePlaceholder) is used.
-    // If it can't be drawn, captures keep showing what they showed before.
+    // Protection first; the placeholder is drawn afterwards and not waited
+    // for. Drawing can take a while (up to 2 s while a custom widget's
+    // images load, up to 10 s for a slow placeholder image). Before, the App
+    // Switcher step and every later navigation waited for it, so leaving
+    // the app right after opening a protected route showed it live in the
+    // App Switcher, and a placeholder image that never loaded stopped all
+    // later routes from applying their protection. Now, for that short time,
+    // a capture may still show the previous placeholder (or black) instead.
+    // CapturePlaceholderController runs its own calls in order, so the last
+    // route's placeholder still wins. Without a route placeholder the
+    // app-wide one (SecureScreenPrivacy.setCapturePlaceholder) is used. If it
+    // can't be drawn, captures keep showing what they showed before.
     await _step(
       'capture protection',
       () => config.captureProtection
           ? _plugin.enableCaptureProtection()
           : _plugin.disableCaptureProtection(),
-    );
-    await _step(
-      'the capture placeholder',
-      () => CapturePlaceholderController.instance.setRoutePlaceholder(
-        config.captureProtection ? config.capturePlaceholder : null,
-      ),
     );
 
     final mode = config.appSwitcherMode;
@@ -365,6 +366,15 @@ class SecureScreenPrivacyNavigatorObserver extends NavigatorObserver {
               imageBackgroundColor: config.imageBackgroundColor,
             )
           : _plugin.disableAppSwitcherProtection(),
+    );
+
+    unawaited(
+      _step(
+        'the capture placeholder',
+        () => CapturePlaceholderController.instance.setRoutePlaceholder(
+          config.captureProtection ? config.capturePlaceholder : null,
+        ),
+      ),
     );
   }
 

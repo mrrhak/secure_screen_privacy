@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -45,7 +45,31 @@ class _PlaceholderPlatform extends SecureScreenPrivacyPlatform
   }
 
   @override
+  Future<bool> enableAppSwitcherProtection(
+    AppSwitcherProtectionMode mode, {
+    BlurIntensity blurIntensity = BlurIntensity.ultraLight,
+    int color = 0xFF000000,
+    int imageBackgroundColor = 0xFF000000,
+  }) async {
+    calls.add('switcher(${mode.name})');
+    return true;
+  }
+
+  @override
   Future<bool> disableAppSwitcherProtection() async => true;
+}
+
+// An image that never finishes loading, like a server that never answers.
+class _NeverLoadingImage extends ImageProvider<_NeverLoadingImage> {
+  @override
+  Future<_NeverLoadingImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<_NeverLoadingImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _NeverLoadingImage key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
 }
 
 // A one-pixel-per-unit fake picture, named so tests can tell which
@@ -410,6 +434,63 @@ void main() {
     });
 
     test(
+      'App Switcher protection goes on without waiting for the drawing',
+      () async {
+        final drawing = Completer<RenderedCapturePlaceholder>();
+        CapturePlaceholderController.reset(
+          platform: TargetPlatform.iOS,
+          renderer: (placeholder, brightness) => drawing.future,
+        );
+        final observer = SecureScreenPrivacyNavigatorObserver(
+          policies: {
+            '/pay': const SecureRouteConfig(
+              captureProtection: true,
+              appSwitcherMode: AppSwitcherProtectionMode.blur,
+              capturePlaceholder: _pay,
+            ),
+          },
+        );
+
+        observer.didPush(_page('/pay'), null);
+        await Future<void>.delayed(Duration.zero);
+        // Before, the App Switcher cover only went on after the drawing, so
+        // leaving the app right away showed the page live.
+        expect(platform.calls, ['enable', 'switcher(blur)']);
+
+        drawing.complete(RenderedCapturePlaceholder(Uint8List(1), 1));
+        await Future<void>.delayed(Duration.zero);
+        expect(platform.calls, ['enable', 'switcher(blur)', 'set(0xFF102030)']);
+      },
+    );
+
+    test('a drawing that never ends does not hold up later routes', () async {
+      CapturePlaceholderController.reset(
+        platform: TargetPlatform.iOS,
+        renderer: (placeholder, brightness) =>
+            Completer<RenderedCapturePlaceholder>().future,
+      );
+      final observer = SecureScreenPrivacyNavigatorObserver(
+        policies: {
+          '/pay': const SecureRouteConfig(
+            captureProtection: true,
+            capturePlaceholder: _pay,
+          ),
+          '/pin': const SecureRouteConfig(
+            appSwitcherMode: AppSwitcherProtectionMode.color,
+          ),
+        },
+      );
+
+      final pay = _page('/pay');
+      observer.didPush(pay, null);
+      observer.didPush(_page('/pin'), pay);
+      await Future<void>.delayed(Duration.zero);
+
+      // Before, '/pin' waited for '/pay''s drawing, here forever.
+      expect(platform.calls, ['enable', 'disable', 'switcher(color)']);
+    });
+
+    test(
       'a route placeholder that fails to draw still turns protection on',
       () async {
         final errors = <FlutterErrorDetails>[];
@@ -636,6 +717,24 @@ void main() {
             brightness: Brightness.light,
           ),
           throwsA(anything),
+        );
+      });
+    });
+
+    testWidgets('an image that never loads fails the drawing in time', (
+      tester,
+    ) async {
+      final timeout = placeholderImageTimeout;
+      placeholderImageTimeout = const Duration(milliseconds: 50);
+      addTearDown(() => placeholderImageTimeout = timeout);
+      await tester.runAsync(() async {
+        await expectLater(
+          renderCapturePlaceholder(
+            CapturePlaceholder(image: _NeverLoadingImage()),
+            view: tester.view,
+            brightness: Brightness.light,
+          ),
+          throwsA(isA<TimeoutException>()),
         );
       });
     });
