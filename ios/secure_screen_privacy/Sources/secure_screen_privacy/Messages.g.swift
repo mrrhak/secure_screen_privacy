@@ -475,6 +475,11 @@ protocol SecureScreenPrivacyPluginApi {
   func enableAppSwitcherProtection(options: AppSwitcherOptionsMessage) throws -> Bool
   func disableAppSwitcherProtection() throws -> Bool
   func isAppSwitcherProtectionEnabled() throws -> Bool
+  /// Turns off everything this plugin turned on: capture protection, app
+  /// switcher protection and the capture placeholder. Sent once when Dart
+  /// starts, so a hot restart doesn't leave native protection on while Dart
+  /// thinks it is off. Leaves alone what the app set itself.
+  func reset() throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -607,6 +612,23 @@ class SecureScreenPrivacyPluginApiSetup {
       }
     } else {
       isAppSwitcherProtectionEnabledChannel.setMessageHandler(nil)
+    }
+    /// Turns off everything this plugin turned on: capture protection, app
+    /// switcher protection and the capture placeholder. Sent once when Dart
+    /// starts, so a hot restart doesn't leave native protection on while Dart
+    /// thinks it is off. Leaves alone what the app set itself.
+    let resetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.reset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      resetChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.reset()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      resetChannel.setMessageHandler(nil)
     }
   }
 }

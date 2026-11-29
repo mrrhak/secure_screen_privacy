@@ -17,6 +17,44 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(try plugin.getPlatformVersion(), "iOS " + UIDevice.current.systemVersion)
   }
 
+  // MARK: - Reset (sent when Dart starts, e.g. after a hot restart)
+
+  func testReset_turnsEverythingOff() throws {
+    let scene = try hostScene()
+    let window = makeVisibleWindow(in: scene)
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    _ = try plugin.setCapturePlaceholder(placeholder: placeholder(width: 40, height: 20))
+    _ = try plugin.enableCaptureProtection()
+    _ = try plugin.enableAppSwitcherProtection(options: options(.color))
+    plugin.sceneWillResignActive(scene)
+    XCTAssertTrue(plugin.hasOverlay(on: window))
+
+    XCTAssertTrue(try plugin.reset())
+
+    XCTAssertFalse(try plugin.isCaptureProtectionEnabled())
+    XCTAssertFalse(try plugin.isAppSwitcherProtectionEnabled())
+    XCTAssertFalse(plugin.isProtecting(window))
+    XCTAssertFalse(plugin.hasOverlay(on: window))
+    XCTAssertNil(plugin.placeholderLayer)
+    // The placeholder is forgotten too, not just hidden.
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertNil(plugin.placeholderLayer)
+    plugin.detach()
+  }
+
+  func testReset_withNothingOn_neverMovesTheWindow() throws {
+    let window = makeVisibleWindow(in: try hostScene())
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+
+    XCTAssertTrue(try plugin.reset())
+
+    XCTAssertTrue(window.layer.superlayer === rootLayer)
+    XCTAssertFalse(plugin.isWindowAttachedToSecureField)
+  }
+
   func testEnableAppSwitcherProtection_withAllModes_isEnabled() throws {
     for mode in AppSwitcherModeMessage.allCases {
       let plugin = SecureScreenPrivacyPlugin()

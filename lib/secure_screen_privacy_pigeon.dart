@@ -20,7 +20,14 @@ class PigeonSecureScreenPrivacy extends SecureScreenPrivacyPlatform {
   /// Creates a new plugin implementation instance.
   PigeonSecureScreenPrivacy({
     @visibleForTesting SecureScreenPrivacyPluginApi? api,
-  }) : _hostApi = api ?? SecureScreenPrivacyPluginApi();
+  }) : _hostApi = api ?? SecureScreenPrivacyPluginApi() {
+    // Native state outlives a hot restart: without this, protection set
+    // before the restart stayed on while Dart thought it was off. Messages
+    // reach native in order, so this lands before any call made after it.
+    // On a cold start there is nothing to undo. Errors (no native side, as
+    // in unit tests) are ignored.
+    _hostApi.reset().catchError((Object _) => false);
+  }
 
   final SecureScreenPrivacyPluginApi _hostApi;
 

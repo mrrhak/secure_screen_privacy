@@ -146,6 +146,17 @@ class SecureScreenPrivacyPlugin :
 
     override fun isAppSwitcherProtectionEnabled(): Boolean = appSwitcherProtectionOn
 
+    // Sent once when Dart starts. A hot restart restarts Dart but keeps this
+    // plugin, so protection stayed on while the restarted app thought it was
+    // off. Only undoes what this plugin turned on, so a FLAG_SECURE the app
+    // set itself survives a cold start. App switcher first, so the flag goes
+    // only once neither needs it.
+    override fun reset(): Boolean {
+        if (appSwitcherProtectionOn) clearAppSwitcherProtection()
+        if (captureProtectionOn) setCaptureProtection(false)
+        return true
+    }
+
     private val screenRecordingStreamHandler = object : ScreenRecordingEventsStreamHandler() {
         override fun onListen(p0: Any?, sink: PigeonEventSink<ScreenRecordingEventMessage>) {
             screenRecordingEventSink = sink

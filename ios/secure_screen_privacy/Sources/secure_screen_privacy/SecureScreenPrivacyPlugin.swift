@@ -170,6 +170,17 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     appSwitcherProtectionOn
   }
 
+  // Sent once when Dart starts. A hot restart restarts Dart but keeps this
+  // plugin, so protection and the placeholder stayed on while the restarted
+  // app thought they were off. Like disable, it never moves the window.
+  func reset() throws -> Bool {
+    placeholderImage = nil
+    removePlaceholder()
+    if appSwitcherProtectionOn { clearAppSwitcherProtection() }
+    if captureProtectionOn { setCaptureProtection(false) }
+    return true
+  }
+
   // MARK: - Screenshot detection
   //
   // Subscribing to the Dart stream (onListen) starts observing
