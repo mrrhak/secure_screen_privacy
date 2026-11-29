@@ -984,10 +984,12 @@ class RunnerTests: XCTestCase {
     XCTAssertFalse(view.subviews.contains { $0 is OwnWindowWatcher })
   }
 
+  // Generous timeout: a busy CI simulator can stall the main queue for over
+  // a second, and the block still runs in order once it gets there.
   private func drainMainQueue() {
     let delivered = expectation(description: "main queue drained")
     DispatchQueue.main.async { delivered.fulfill() }
-    wait(for: [delivered], timeout: 1)
+    wait(for: [delivered], timeout: 10)
   }
 
   // MARK: - Shield retry, hidden covered windows, capture state
