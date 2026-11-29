@@ -152,6 +152,25 @@ Widget _app({required Widget home}) => WidgetsApp(
       PageRouteBuilder<void>(pageBuilder: (_, _, _) => home),
 );
 
+// An app that switches its own language and icon colour, as an app with
+// its own language picker or dark mode setting does.
+Widget _switchingApp(ValueNotifier<(Locale, Color)> settings) =>
+    ValueListenableBuilder<(Locale, Color)>(
+      valueListenable: settings,
+      builder: (context, value, _) => WidgetsApp(
+        color: const Color(0xFF000000),
+        locale: value.$1,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: const [_StringsDelegate()],
+        builder: (context, child) => IconTheme(
+          data: IconThemeData(color: value.$2),
+          child: child!,
+        ),
+        onGenerateRoute: (settings) =>
+            PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox()),
+      ),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -392,6 +411,116 @@ void main() {
       expect(platform.calls, ['set(0xFF000000)', 'set(0xFF000000)']);
     });
 
+    testWidgets('a placeholder is drawn again when the app switches its '
+        'own language', (tester) async {
+      final settings = ValueNotifier((
+        const Locale('en'),
+        const Color(0xFF000000),
+      ));
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(_switchingApp(settings));
+      await SecureScreenPrivacy().setCapturePlaceholder(_lock);
+      await tester.pump();
+      expect(renderer.drawn, hasLength(1));
+
+      settings.value = (const Locale('ar'), settings.value.$2);
+      await tester.pump();
+      await tester.pump();
+
+      // Before, only a device language change drew it again.
+      expect(renderer.drawn, hasLength(2));
+      expect(platform.calls, ['set(0xFF000000)', 'set(0xFF000000)']);
+    });
+
+    testWidgets('a custom placeholder is drawn again when the app switches '
+        'its own theme', (tester) async {
+      final settings = ValueNotifier((
+        const Locale('en'),
+        const Color(0xFF000000),
+      ));
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(_switchingApp(settings));
+      await SecureScreenPrivacy().setCapturePlaceholder(
+        CapturePlaceholder.custom(builder: (_) => const SizedBox()),
+      );
+      await tester.pump();
+
+      // A rebuild with the same theme is not a change.
+      settings.value = (settings.value.$1, const Color(0xFF000000));
+      await tester.pump();
+      await tester.pump();
+      expect(renderer.drawn, ['custom/light']);
+
+      settings.value = (settings.value.$1, const Color(0xFFFFFFFF));
+      await tester.pump();
+      await tester.pump();
+      expect(renderer.drawn, ['custom/light', 'custom/light']);
+    });
+
+    testWidgets('a simple placeholder is not drawn again for an app theme', (
+      tester,
+    ) async {
+      final settings = ValueNotifier((
+        const Locale('en'),
+        const Color(0xFF000000),
+      ));
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(_switchingApp(settings));
+      await SecureScreenPrivacy().setCapturePlaceholder(_lock);
+      await tester.pump();
+
+      settings.value = (settings.value.$1, const Color(0xFFFFFFFF));
+      await tester.pump();
+      await tester.pump();
+
+      // Its own colours and text style replace the app's themes.
+      expect(renderer.drawn, hasLength(1));
+    });
+
+    testWidgets('app themes are equal only when no theme changed', (
+      tester,
+    ) async {
+      Future<AppThemes> themesUnder(Widget Function(Widget) wrap) async {
+        late BuildContext inside;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: wrap(
+              Builder(
+                builder: (context) {
+                  inside = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        return AppThemes.of(inside);
+      }
+
+      Widget icons(double size, Widget child) => IconTheme(
+        data: IconThemeData(size: size),
+        child: child,
+      );
+
+      final themes = await themesUnder((child) => icons(1, child));
+      expect(themes, themes);
+      final same = await themesUnder((child) => icons(1, child));
+      expect(themes, same);
+      expect(themes.hashCode, same.hashCode);
+      expect(themes, isNot(await themesUnder((child) => icons(2, child))));
+      expect(
+        themes,
+        isNot(
+          await themesUnder(
+            (child) => DefaultTextStyle(style: const TextStyle(), child: child),
+          ),
+        ),
+      );
+      expect(themes, isNot(await themesUnder((child) => child)));
+      expect(themes, isNot(Object()));
+    });
+
     testWidgets('without a placeholder, a language change sends nothing', (
       tester,
     ) async {
@@ -482,6 +611,9 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       await tester.pump();
+      // Later frames don't try the failed drawing again.
+      await tester.pump();
+      await tester.pump();
 
       final error = tester.takeException();
       expect(error, isStateError);
@@ -515,6 +647,10 @@ void main() {
       );
       expect(seen, 'locked (ar)');
       expect(platform.calls, ['set(0xFF000000)']);
+      // Otherwise the app leaving the tree at the end draws it again.
+      await tester.runAsync(
+        () => SecureScreenPrivacy().setCapturePlaceholder(null),
+      );
     });
 
     testWidgets('the app context is the first Navigator, if any', (
