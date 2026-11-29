@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../capture_placeholder.dart';
@@ -53,6 +54,10 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   // What the native side shows now (null: plain black, the native default).
   CapturePlaceholder? _shown;
   _Look? _shownLook;
+  // The last placeholder and look a redraw started with, also when it
+  // failed, so the check after each frame doesn't retry a failed drawing
+  // on every frame.
+  (CapturePlaceholder?, _Look?)? _lastTried;
 
   // Calls run one after another, so the last request always wins. A new
   // chain starts in the caller's zone when nothing is queued (as in the
@@ -64,6 +69,10 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   final _cache = <(CapturePlaceholder, _Look), RenderedCapturePlaceholder>{};
 
   bool _watchingLook = false;
+  bool _lookCheckScheduled = false;
+  // The app context last found, kept while it stays in the tree so the
+  // check after each frame doesn't search the tree again.
+  BuildContext? _appContext;
 
   /// The placeholder used everywhere a route doesn't set its own.
   Future<bool> setAppPlaceholder(CapturePlaceholder? placeholder) {
@@ -99,6 +108,7 @@ class CapturePlaceholderController with WidgetsBindingObserver {
     final wanted = _wanted;
     final look = _currentLook(wanted);
     if (wanted == _shown && look == _shownLook) return true;
+    _lastTried = (wanted, look);
     final platform = SecureScreenPrivacyPlatform.instance;
     final bool result;
     if (wanted == null) {
@@ -143,16 +153,31 @@ class CapturePlaceholderController with WidgetsBindingObserver {
   // What the picture depends on besides the placeholder itself. Before, only
   // dark/light mode was watched (for a custom widget), so a placeholder kept
   // the old language, text direction or font size until the app restarted.
-  static _Look? _currentLook(CapturePlaceholder? placeholder) {
+  // The app's own language and themes count too: an app that switches them
+  // itself (its own language picker or dark mode setting) changes no device
+  // setting, so before, the placeholder kept the old ones until a restart.
+  _Look? _currentLook(CapturePlaceholder? placeholder) {
     if (placeholder == null) return null;
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
+    final app = _currentAppContext();
+    final custom = placeholder.builder != null;
     return (
-      // Only a custom widget can look different in dark mode.
-      brightness: placeholder.builder != null
-          ? dispatcher.platformBrightness
-          : null,
-      locale: dispatcher.locale,
+      // Only a custom widget can look different in dark mode or with
+      // another app theme.
+      brightness: custom ? dispatcher.platformBrightness : null,
+      themes: custom && app != null ? AppThemes.of(app) : null,
+      locale:
+          (app == null ? null : Localizations.maybeLocaleOf(app)) ??
+          dispatcher.locale,
       textScale: dispatcher.textScaleFactor,
+    );
+  }
+
+  BuildContext? _currentAppContext() {
+    final kept = _appContext;
+    if (kept != null && kept.mounted) return kept;
+    return _appContext = placeholderAppContext(
+      WidgetsBinding.instance.rootElement,
     );
   }
 
@@ -160,12 +185,33 @@ class CapturePlaceholderController with WidgetsBindingObserver {
     if (_watchingLook) return;
     WidgetsBinding.instance.addObserver(this);
     _watchingLook = true;
+    _scheduleLookCheck();
   }
 
   void _stopWatchingLook() {
     if (!_watchingLook) return;
     WidgetsBinding.instance.removeObserver(this);
     _watchingLook = false;
+    _appContext = null;
+  }
+
+  // The app's own language and themes have no event, so they are compared
+  // after each frame while a placeholder is shown. A frame with no change
+  // costs one walk up from the app's Navigator; with no frames, nothing runs.
+  void _scheduleLookCheck() {
+    if (_lookCheckScheduled) return;
+    _lookCheckScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _lookCheckScheduled = false;
+      if (!_watchingLook) return;
+      // While a redraw runs, the next frame checks again, so a theme that
+      // animates is drawn a few times at most and ends on its last look.
+      final wanted = _wanted;
+      if (_queued == 0 && (wanted, _currentLook(wanted)) != _lastTried) {
+        _redraw();
+      }
+      _scheduleLookCheck();
+    }, debugLabel: 'secure_screen_privacy placeholder look');
   }
 
   @override
@@ -240,6 +286,58 @@ ui.FlutterView placeholderView(
   return view;
 }
 
-// What a drawn placeholder depends on besides its own fields. brightness is
-// null for a placeholder that looks the same in dark and light mode.
-typedef _Look = ({Brightness? brightness, ui.Locale locale, double textScale});
+// What a drawn placeholder depends on besides its own fields. brightness and
+// themes are null for a placeholder that looks the same in dark and light
+// mode and with any app theme.
+typedef _Look = ({
+  Brightness? brightness,
+  AppThemes? themes,
+  ui.Locale locale,
+  double textScale,
+});
+
+/// The themes above an app context (`Theme`, `CupertinoTheme`, `IconTheme`
+/// and others), as a custom placeholder gets them. Two are equal when no
+/// theme changed in a way its widgets would notice.
+@visibleForTesting
+@immutable
+class AppThemes {
+  const AppThemes._(this._themes);
+
+  /// The themes above [context].
+  factory AppThemes.of(BuildContext context) {
+    final themes = <InheritedTheme>[];
+    context.visitAncestorElements((ancestor) {
+      final widget = ancestor.widget;
+      if (widget is InheritedTheme) themes.add(widget);
+      return true;
+    });
+    return AppThemes._(themes);
+  }
+
+  final List<InheritedTheme> _themes;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! AppThemes || other._themes.length != _themes.length) {
+      return false;
+    }
+    for (var i = 0; i < _themes.length; i++) {
+      final mine = _themes[i];
+      final theirs = other._themes[i];
+      if (identical(mine, theirs)) continue;
+      // updateShouldNotify is how each theme says whether its data changed
+      // (for Theme, whether its ThemeData differs). A plain identity check
+      // would count every rebuild of the app as a change.
+      if (mine.runtimeType != theirs.runtimeType ||
+          // ignore: invalid_use_of_protected_member
+          mine.updateShouldNotify(theirs)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(_themes.map((theme) => theme.runtimeType));
+}
