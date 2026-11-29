@@ -1,31 +1,18 @@
-group = "com.mrrhak.secure_screen_privacy"
-version = "1.0.0"
+import com.android.Version
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 
-buildscript {
-    val kotlinVersion = "2.4.20"
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        classpath("com.android.tools.build:gradle:9.3.1")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
-    }
-}
-
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-
+// No buildscript or allprojects block: the app's own Android Gradle Plugin,
+// Kotlin plugin and repositories are used, so the plugin never brings a
+// second AGP or Kotlin version into the app's build.
 plugins {
     id("com.android.library")
 }
 
-val agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.substringBefore('.').toInt()
+group = "com.mrrhak.secure_screen_privacy"
+version = "1.0.0"
+
+val agpMajor = Version.ANDROID_GRADLE_PLUGIN_VERSION.substringBefore('.').toInt()
 
 // AGP 9 compiles Kotlin by itself unless the app opts out with
 // android.builtInKotlin=false. On AGP 8 (still common on Flutter 3.38, the
@@ -69,9 +56,9 @@ android {
     }
 }
 
-project.extensions.configure(org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension::class.java) {
+extensions.configure(KotlinAndroidProjectExtension::class.java) {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        jvmTarget = JvmTarget.JVM_17
     }
 }
 
