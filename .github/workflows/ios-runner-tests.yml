@@ -46,4 +46,5 @@ jobs:
             -workspace Runner.xcworkspace \
             -scheme Runner \
             -destination "id=$device" \
+            -parallel-testing-enabled NO \
             -only-testing:RunnerTests
