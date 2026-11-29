@@ -359,7 +359,9 @@ await subscription.cancel();
 ```
 
 Listening starts detection and cancelling stops it. An event carries only
-the time, never the image.
+the time, never the image. On Android 13 and older, any new image saved
+while the app is on screen (a camera photo or a download, for example) can
+be reported as a screenshot.
 
 ### Detect screen recording
 
