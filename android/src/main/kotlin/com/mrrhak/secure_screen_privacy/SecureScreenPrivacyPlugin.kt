@@ -412,7 +412,7 @@ class SecureScreenPrivacyPlugin :
         val emit = screenshotSessions.ifLive(session) {
             isActivityStarted &&
                 shouldEmitScreenshotEvent(displayName, relativePathOrData, dateAddedMillis, now) &&
-                screenshotDeduper.shouldEmit(now)
+                screenshotDeduper.shouldEmit(now, mediaItemKey(uri))
         } == true
         if (emit) {
             // Detection time, like the API 34+ path and iOS. DATE_ADDED is
@@ -526,14 +526,23 @@ class SecureScreenPrivacyPlugin :
     // several engines in one Activity) wants it, and clears it only when none
     // does. Before, each instance set and cleared the flag on its own, so one
     // engine turning protection off removed another engine's protection.
+    //
+    // A FLAG_SECURE the app set itself (in MainActivity.onCreate, say) is
+    // left alone. Before, turning protection off cleared the flag even when
+    // this plugin never set it, and the navigator observer turns it off for
+    // every unprotected route, starting with the first: an app with its own
+    // FLAG_SECURE lost it at startup.
     private fun applyFlagSecure() {
         val window = activity?.window ?: return
-        if (secureWindowOwners.update(window, this, wantsFlagSecure)) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        when (secureWindowOwners.update(window, this, wantsFlagSecure) { hasFlagSecure(window) }) {
+            SecureFlagChange.ADD -> window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            SecureFlagChange.CLEAR -> window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            SecureFlagChange.KEEP, SecureFlagChange.LEAVE_TO_APP -> Unit
         }
     }
+
+    private fun hasFlagSecure(window: Window): Boolean =
+        ((window.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE) != 0
 
     // Called when the Activity is let go for good (onDetachedFromActivity,
     // e.g. a FlutterFragment removed from a native Activity in add-to-app):
@@ -544,10 +553,12 @@ class SecureScreenPrivacyPlugin :
     // and applied again if an Activity attaches later.
     private fun releaseActivityProtection() {
         val window = activity?.window ?: return
-        val othersWant = secureWindowOwners.update(window, this, false)
-        if (!wantsFlagSecure || othersWant) return
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        updateTaskBackgroundColor(forceUnprotected = true)
+        val change = secureWindowOwners.update(window, this, false) { hasFlagSecure(window) }
+        if (!wantsFlagSecure) return
+        if (change == SecureFlagChange.CLEAR) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (change != SecureFlagChange.KEEP) updateTaskBackgroundColor(forceUnprotected = true)
     }
 
     // App switcher protection
@@ -768,19 +779,39 @@ class SecureScreenPrivacyPlugin :
     }
 }
 
-// Which plugin instances (one per engine) want FLAG_SECURE on each window.
-// Weak on both sides, so a gone window or plugin never stays alive here.
-internal class SecureWindowOwners<W : Any> {
-    private val owners = WeakHashMap<W, MutableSet<Any>>()
+// What to do with a window's FLAG_SECURE after SecureWindowOwners.update.
+internal enum class SecureFlagChange {
+    ADD, // an owner wants it: set it
+    KEEP, // another owner still wants it, or no plugin instance set it: leave it
+    CLEAR, // the last owner let go and the flag was off before: clear it
+    LEAVE_TO_APP, // the last owner let go, but the app had set it itself: leave it on
+}
 
-    // Records whether [owner] wants the flag on [window] and returns whether
-    // anyone (it or another owner) still does.
+// Which plugin instances (one per engine) want FLAG_SECURE on each window,
+// and whether the window already had the flag (set by the app itself) when
+// the first of them took it. Weak on both sides, so a gone window or plugin
+// never stays alive here.
+internal class SecureWindowOwners<W : Any> {
+    private class Claim(val appHadFlag: Boolean) {
+        val owners: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
+    }
+
+    private val claims = WeakHashMap<W, Claim>()
+
+    // Records whether [owner] wants the flag on [window] and returns what to
+    // do with it. [flagIsOn] is read only when the first owner takes it.
     @Synchronized
-    fun update(window: W, owner: Any, wants: Boolean): Boolean {
-        val set = owners.getOrPut(window) { Collections.newSetFromMap(WeakHashMap()) }
-        if (wants) set.add(owner) else set.remove(owner)
-        if (set.isEmpty()) owners.remove(window)
-        return set.isNotEmpty()
+    fun update(window: W, owner: Any, wants: Boolean, flagIsOn: () -> Boolean = { false }): SecureFlagChange {
+        val claim = claims[window]
+        if (wants) {
+            (claim ?: Claim(flagIsOn()).also { claims[window] = it }).owners.add(owner)
+            return SecureFlagChange.ADD
+        }
+        if (claim == null || !claim.owners.remove(owner) || claim.owners.isNotEmpty()) {
+            return SecureFlagChange.KEEP
+        }
+        claims.remove(window)
+        return if (claim.appHadFlag) SecureFlagChange.LEAVE_TO_APP else SecureFlagChange.CLEAR
     }
 }
 
@@ -860,22 +891,43 @@ internal fun screenshotDetectionPathForSdkInt(sdkInt: Int): ScreenshotDetectionP
 // produces (pending insert, then update once written, sometimes more) into
 // one event: after an emit, anything within windowMillis is dropped. Two
 // genuine screenshots inside that window are reported once - an accepted
-// trade-off, since the OS itself can't take them much faster. Framework-free
-// so it's unit-testable; only touched from the observer's HandlerThread.
-internal class ScreenshotEventDeduper(private val windowMillis: Long = 1_500L) {
+// trade-off, since the OS itself can't take them much faster.
+//
+// A notification for the same image row ([itemKey], the row's URI) as the
+// last event is also dropped for sameItemMillis. Before, only the time
+// window applied, so on a slow device whose burst took longer than 1.5 s
+// the same screenshot was reported twice. Framework-free so it's
+// unit-testable; only touched from the observer's HandlerThread.
+internal class ScreenshotEventDeduper(
+    private val windowMillis: Long = 1_500L,
+    private val sameItemMillis: Long = 10_000L,
+) {
     private var lastEmittedMillis: Long? = null
+    private var lastItemKey: String? = null
 
-    fun shouldEmit(nowMillis: Long): Boolean {
+    fun shouldEmit(nowMillis: Long, itemKey: String? = null): Boolean {
         val last = lastEmittedMillis
-        if (last != null && nowMillis >= last && nowMillis - last < windowMillis) return false
+        if (last != null && nowMillis >= last) {
+            val elapsed = nowMillis - last
+            if (elapsed < windowMillis) return false
+            if (itemKey != null && itemKey == lastItemKey && elapsed < sameItemMillis) return false
+        }
         lastEmittedMillis = nowMillis
+        lastItemKey = itemKey
         return true
     }
 
     fun reset() {
         lastEmittedMillis = null
+        lastItemKey = null
     }
 }
+
+// The changed image row's URI, when the notification names one row (it ends
+// in the row's id); null for a whole-collection change, which says nothing
+// about which image it was.
+internal fun mediaItemKey(uri: Uri): String? =
+    uri.takeIf { it.lastPathSegment?.toLongOrNull() != null }?.toString()
 
 // Numbers each start of the MediaStore observer, so work left over from a
 // stopped one (its thread finishes its queue after quitSafely) can tell it
