@@ -86,9 +86,6 @@ class ScreenRecordingEventMessage {
 /// Calls from Dart to the native plugin.
 @HostApi()
 abstract class SecureScreenPrivacyPluginApi {
-  /// Returns the system version of the host platform.
-  String getPlatformVersion();
-
   bool enableCaptureProtection();
 
   bool disableCaptureProtection();

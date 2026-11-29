@@ -66,10 +66,6 @@ void main() {
     expect(await platform.enableCaptureProtection(), isTrue);
   });
 
-  test('getPlatformVersion', () async {
-    expect(await platform.getPlatformVersion(), '42');
-  });
-
   test('capture protection calls reach the host API', () async {
     expect(await platform.enableCaptureProtection(), true);
     expect(await platform.isCaptureProtectionEnabled(), true);
@@ -325,9 +321,6 @@ class FakeSecureScreenPrivacyPluginApi implements SecureScreenPrivacyPluginApi {
   bool appSwitcherProtection = false;
   AppSwitcherOptionsMessage? lastOptions;
   CapturePlaceholderMessage? lastPlaceholder;
-
-  @override
-  Future<String> getPlatformVersion() async => '42';
 
   @override
   Future<bool> enableCaptureProtection() async => captureProtection = true;

@@ -32,11 +32,6 @@ abstract class SecureScreenPrivacyPlatform extends PlatformInterface {
     _instance = instance;
   }
 
-  /// The OS name and version. See `SecureScreenPrivacy.getPlatformVersion`.
-  Future<String?> getPlatformVersion() {
-    throw UnimplementedError('platformVersion() has not been implemented.');
-  }
-
   /// Blocks screenshots and screen recording. See
   /// `SecureScreenPrivacy.enableCaptureProtection`.
   Future<bool> enableCaptureProtection() {

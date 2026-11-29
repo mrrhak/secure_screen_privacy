@@ -495,8 +495,6 @@ val MessagesPigeonMethodCodec = StandardMethodCodec(MessagesPigeonCodec())
  * Generated interface from Pigeon that represents a handler of messages from Flutter.
  */
 interface SecureScreenPrivacyPluginApi {
-  /** Returns the system version of the host platform. */
-  fun getPlatformVersion(): String
   fun enableCaptureProtection(): Boolean
   fun disableCaptureProtection(): Boolean
   fun isCaptureProtectionEnabled(): Boolean
@@ -527,21 +525,6 @@ interface SecureScreenPrivacyPluginApi {
     @JvmOverloads
     fun setUp(binaryMessenger: BinaryMessenger, api: SecureScreenPrivacyPluginApi?, messageChannelSuffix: String = "") {
       val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.getPlatformVersion$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.getPlatformVersion())
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.secure_screen_privacy.SecureScreenPrivacyPluginApi.enableCaptureProtection$separatedMessageChannelSuffix", codec)
         if (api != null) {

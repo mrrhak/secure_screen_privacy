@@ -11,12 +11,6 @@ import XCTest
 
 class RunnerTests: XCTestCase {
 
-  func testGetPlatformVersion() throws {
-    let plugin = SecureScreenPrivacyPlugin()
-
-    XCTAssertEqual(try plugin.getPlatformVersion(), "iOS " + UIDevice.current.systemVersion)
-  }
-
   // MARK: - Reset (sent when Dart starts, e.g. after a hot restart)
 
   func testReset_turnsEverythingOff() throws {

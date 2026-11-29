@@ -127,10 +127,6 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   // MARK: - SecureScreenPrivacyPluginApi (Pigeon host API)
 
-  func getPlatformVersion() throws -> String {
-    "iOS " + UIDevice.current.systemVersion
-  }
-
   func enableCaptureProtection() throws -> Bool {
     setCaptureProtection(true)
   }

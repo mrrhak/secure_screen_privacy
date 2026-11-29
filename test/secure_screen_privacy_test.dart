@@ -10,9 +10,6 @@ class MockSecureScreenPrivacyPlatform
     with MockPlatformInterfaceMixin
     implements SecureScreenPrivacyPlatform {
   @override
-  Future<String?> getPlatformVersion() => Future.value('42');
-
-  @override
   Future<bool> enableCaptureProtection() => Future.value(true);
 
   @override
@@ -64,15 +61,6 @@ void main() {
 
   test('$PigeonSecureScreenPrivacy is the default instance', () {
     expect(initialPlatform, isInstanceOf<PigeonSecureScreenPrivacy>());
-  });
-
-  test('getPlatformVersion', () async {
-    SecureScreenPrivacy secureScreenPrivacyPlugin = SecureScreenPrivacy();
-    MockSecureScreenPrivacyPlatform fakePlatform =
-        MockSecureScreenPrivacyPlatform();
-    SecureScreenPrivacyPlatform.instance = fakePlatform;
-
-    expect(await secureScreenPrivacyPlugin.getPlatformVersion(), '42');
   });
 
   test('enableCaptureProtection', () async {
@@ -168,7 +156,6 @@ void main() {
     final platform = _EmptyPlatform();
 
     test('throws UnimplementedError for every method', () {
-      expect(platform.getPlatformVersion, throwsUnimplementedError);
       expect(platform.enableCaptureProtection, throwsUnimplementedError);
       expect(platform.disableCaptureProtection, throwsUnimplementedError);
       expect(platform.isCaptureProtectionEnabled, throwsUnimplementedError);

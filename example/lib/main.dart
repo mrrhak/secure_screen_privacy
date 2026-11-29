@@ -75,18 +75,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   final _plugin = SecureScreenPrivacy();
   final _protectKey = GlobalKey<ProtectTabState>();
   int _tab = 0;
-  String _platform = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _plugin
-        .getPlatformVersion()
-        .then((version) {
-          if (mounted) setState(() => _platform = version ?? '');
-        })
-        .catchError((_) {});
-  }
 
   @override
   void didChangeDependencies() {
@@ -121,17 +109,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           backgroundColor: Colors.transparent,
           foregroundColor: Colors.white,
           title: Text(_titles[_tab]),
-          actions: [
-            if (_platform.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Chip(
-                  avatar: const Icon(Icons.phone_iphone, size: 16),
-                  label: Text(_platform),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-          ],
         ),
         body: IndexedStack(
           index: _tab,
