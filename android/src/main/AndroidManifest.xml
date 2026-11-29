@@ -1,5 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="com.mrrhak.secure_screen_privacy">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- Install-time ("normal") permissions, never shown to the user and not
        storage/media permissions; merged into the host app's manifest
        automatically. DETECT_SCREEN_CAPTURE: Activity.registerScreenCaptureCallback
