@@ -70,7 +70,7 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
         DefaultTextStyle(
           style: TextStyle(
             color: colors.foreground,
-            fontSize: 16,
+            fontSize: 14,
             height: 1.5,
           ).merge(placeholder.textStyle),
           textAlign: TextAlign.center,
@@ -188,7 +188,7 @@ Widget _content(CapturePlaceholder placeholder, ui.Image? image, Color? card) {
     ],
   );
   return Padding(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(32),
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: card,

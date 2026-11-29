@@ -43,7 +43,7 @@ class CapturePlaceholder {
     this.backgroundColor = const Color(0xFF000000),
     this.foregroundColor,
     this.textStyle,
-    this.iconSize = 32,
+    this.iconSize = 40,
     this.spacing = 16,
     this.cardColor = defaultCardColor,
     this.cardBorderRadius = 24,
@@ -113,7 +113,7 @@ class CapturePlaceholder {
   final double spacing;
 
   /// Colour of the rounded card the icon or image and the text sit on, as
-  /// wide as the screen allows less a margin. Defaults to
+  /// wide as the screen allows less a 32 margin. Defaults to
   /// [defaultCardColor]. When null, the card follows the app's own light or
   /// dark theme (read from the app's icon colour, else the device's mode).
   /// A see-through colour (`Color(0x00000000)`) shows no card.
