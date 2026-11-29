@@ -68,6 +68,12 @@ class CapturePlaceholder {
   /// The widget gets loose constraints up to the screen's shorter side, so
   /// it fits in both portrait and landscape. Images in it are given up to
   /// two seconds to load before the picture is drawn.
+  ///
+  /// Two custom placeholders are equal only when [builder] is the same
+  /// function, so make it a top-level or static function. An inline
+  /// `(context) => ...` created in `build()` (say, in a route config map
+  /// rebuilt there) is a new function each time: the drawing is never
+  /// reused, and the placeholder is drawn again on every route change.
   const CapturePlaceholder.custom({
     required WidgetBuilder this.builder,
     this.backgroundColor = const Color(0xFF000000),
