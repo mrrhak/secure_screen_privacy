@@ -160,12 +160,12 @@ class CapturePlaceholderController with WidgetsBindingObserver {
     if (placeholder == null) return null;
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final app = _currentAppContext();
-    final custom = placeholder.builder != null;
+    // Only a custom widget, or a card that follows the app's theme, can
+    // look different in dark mode or with another app theme.
+    final themed = placeholder.builder != null || placeholder.cardColor == null;
     return (
-      // Only a custom widget can look different in dark mode or with
-      // another app theme.
-      brightness: custom ? dispatcher.platformBrightness : null,
-      themes: custom && app != null ? AppThemes.of(app) : null,
+      brightness: themed ? dispatcher.platformBrightness : null,
+      themes: themed && app != null ? AppThemes.of(app) : null,
       locale:
           (app == null ? null : Localizations.maybeLocaleOf(app)) ??
           dispatcher.locale,

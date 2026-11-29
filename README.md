@@ -195,34 +195,32 @@ app looks the same as before.
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SecureScreenPrivacy().setCapturePlaceholder(
-    const CapturePlaceholder(
-      icon: Icons.phonelink_erase, // or image: AssetImage('assets/logo.png')
-      text: 'Nothing to see here',
-      backgroundColor: Colors.black,
-      foregroundColor: Colors.grey, // icon and text colour
-      textStyle: TextStyle(fontSize: 18),
-      iconSize: 64,
-    ),
-  );
+  // A dark card with a crossed-out camera and "Due to security policy, the
+  // screenshot or screen recording is restricted." on black.
+  await SecureScreenPrivacy().setCapturePlaceholder(const CapturePlaceholder());
   runApp(const MyApp());
 }
 ```
 
-To put the icon and text on a rounded card, give it a `cardColor`
-(`cardBorderRadius` and `cardPadding` are optional):
+Change any part of it; pass `null` to leave the icon or text out:
 
 ```dart
 const CapturePlaceholder(
-  icon: Icons.videocam_off_outlined,
+  icon: Icons.phonelink_erase, // or image: AssetImage('assets/logo.png')
   iconSize: 32,
-  text: 'Due to security policy, the screenshot\nor screen recording is restricted.',
+  text: 'Nothing to see here',
   backgroundColor: Colors.black,
-  foregroundColor: Colors.white,
+  foregroundColor: Colors.white, // icon and text; by default whatever reads best
   textStyle: TextStyle(fontSize: 16, height: 1.5),
   cardColor: Color(0xFF1C1C1E), // cardBorderRadius: 24, cardPadding: ...
 )
 ```
+
+- `cardColor: null` makes the card follow your app's own light or dark
+  theme (it is drawn again when that changes); a see-through colour
+  (`Colors.transparent`) shows no card.
+- The default icon comes from the Material icon font, so keep
+  `uses-material-design: true` in your pubspec (Flutter's default).
 
 For full control, build any widget. It gets your app's localizations
 (`AppLocalizations.of(context)` works), text direction and themes, and it
