@@ -216,8 +216,7 @@ To put the icon and text on a rounded card, give it a `cardColor`
 const CapturePlaceholder(
   icon: Icons.videocam_off_outlined,
   iconSize: 32,
-  text: 'Due to security policy, the screenshot '
-      'or screen recording is restricted.',
+  text: 'Due to security policy, the screenshot\nor screen recording is restricted.',
   backgroundColor: Colors.black,
   foregroundColor: Colors.white,
   textStyle: TextStyle(fontSize: 16, height: 1.5),

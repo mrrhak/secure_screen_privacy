@@ -25,8 +25,7 @@ import 'package:flutter/widgets.dart';
 /// const CapturePlaceholder(
 ///   icon: Icons.videocam_off_outlined,
 ///   iconSize: 32,
-///   text: 'Due to security policy, the screenshot '
-///       'or screen recording is restricted.',
+///   text: 'Due to security policy, the screenshot\nor screen recording is restricted.',
 ///   backgroundColor: Colors.black,
 ///   foregroundColor: Colors.white,
 ///   cardColor: Color(0xFF1C1C1E),

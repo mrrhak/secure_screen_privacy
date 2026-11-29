@@ -7,8 +7,7 @@ const appCapturePlaceholder = CapturePlaceholder(
   icon: Icons.videocam_off_outlined,
   iconSize: 32,
   text:
-      'Due to security policy, the screenshot '
-      'or screen recording is restricted.',
+      'Due to security policy, the screenshot\nor screen recording is restricted.',
   backgroundColor: Color(0xFF000000),
   foregroundColor: Color(0xFFFFFFFF),
   textStyle: TextStyle(fontSize: 16, height: 1.5),
