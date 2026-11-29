@@ -989,4 +989,48 @@ class RunnerTests: XCTestCase {
     DispatchQueue.main.async { delivered.fulfill() }
     wait(for: [delivered], timeout: 1)
   }
+
+  // MARK: - Shield retry, hidden covered windows, capture state
+
+  func testEnableCaptureProtection_beforeTheWindowHasAParentLayer_protectsItLater() throws {
+    let scene = try hostScene()
+    let window = makeVisibleWindow(in: scene)
+    let plugin = SecureScreenPrivacyPlugin()
+    plugin.ownWindowProvider = { window }
+    // As while a window isn't set up yet: its layer has no parent layer.
+    let rootLayer = try XCTUnwrap(window.layer.superlayer)
+    window.layer.removeFromSuperlayer()
+
+    _ = try plugin.enableCaptureProtection()
+    XCTAssertTrue(plugin.isWindowAttachedToSecureField)
+    XCTAssertFalse(plugin.isShieldInstalled)
+
+    rootLayer.addSublayer(window.layer)
+    plugin.sceneDidBecomeActive(scene)
+
+    XCTAssertTrue(plugin.isShieldInstalled)
+    XCTAssertTrue(plugin.isProtecting(window))
+    XCTAssertTrue(window.layer.superlayer !== rootLayer, "the window moved under the secure field")
+    XCTAssertTrue(plugin.secureFieldLayer.superlayer === rootLayer)
+    _ = try plugin.disableCaptureProtection()
+  }
+
+  func testCoveredWindowHiddenBeforeBecomeActive_losesItsOverlay() throws {
+    let scene = try hostScene()
+    let window = makeVisibleWindow(in: scene)
+    let plugin = SecureScreenPrivacyPlugin()
+    _ = try plugin.enableAppSwitcherProtection(options: options(.color))
+    plugin.sceneWillResignActive(scene)
+    XCTAssertTrue(plugin.hasOverlay(on: window))
+
+    window.isHidden = true
+    plugin.sceneDidBecomeActive(scene)
+
+    XCTAssertFalse(plugin.hasOverlay(on: window))
+    XCTAssertEqual(window.rootViewController?.view.subviews.count, 0)
+  }
+
+  func testIsCaptured_falseWhileNothingRecords() throws {
+    XCTAssertFalse(SecureScreenPrivacyPlugin.isCaptured(try hostScene()))
+  }
 }
