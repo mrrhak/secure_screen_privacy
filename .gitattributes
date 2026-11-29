@@ -4,3 +4,5 @@ coverage/** linguist-generated
 example/** linguist-documentation
 # HTML/CSS/JS sources of the pub.dev screenshots, not part of the plugin.
 design/** linguist-documentation
+# The CocoaPods spec is Ruby, but it's build config, not plugin code.
+*.podspec linguist-detectable=false
