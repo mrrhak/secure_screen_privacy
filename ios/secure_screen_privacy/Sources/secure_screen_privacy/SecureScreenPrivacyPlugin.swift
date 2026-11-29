@@ -271,7 +271,22 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
 
   // Whether this app's screen is being recorded or mirrored; replaced in tests.
   lazy var screenCapturedProvider: () -> Bool = { [unowned self] in
-    self.recordingCheckScene()?.screen.isCaptured ?? false
+    guard let scene = self.recordingCheckScene() else { return false }
+    return SecureScreenPrivacyPlugin.isCaptured(scene)
+  }
+
+  // UIScreen.isCaptured is marked to be deprecated in favour of the scene's
+  // own capture state (iOS 17+), so that is read where it exists.
+  // capturedDidChangeNotification still fires for both.
+  static func isCaptured(_ scene: UIWindowScene) -> Bool {
+    if #available(iOS 17.0, *) {
+      switch scene.traitCollection.sceneCaptureState {
+      case .active: return true
+      case .inactive: return false
+      default: break  // unspecified: not known yet, so ask the screen
+      }
+    }
+    return scene.screen.isCaptured
   }
 
   // The scene whose screen says whether this app is being recorded or
@@ -418,7 +433,10 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
       if ownViewProvider() != nil { releaseAttachedWindow() }
       return
     }
-    guard window !== attachedWindow else { return }
+    guard window !== attachedWindow else {
+      retryShieldInstall()
+      return
+    }
 
     // Leave the previous window (its layer goes back where it was once no
     // other engine protects it) and join, or set up, the new one's shield.
@@ -427,6 +445,17 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     shield = SecureWindowShield.acquire(for: window, by: self)
     attachedWindow = window
     installPlaceholder()
+  }
+
+  // The shield could not move the window under the secure field when it was
+  // made (the window had no parent layer yet, e.g. not shown). Before, it was
+  // never tried again: the same window returned early above, so the screen
+  // stayed capturable while protection reported on. Now each attach (become
+  // active, the own window moving, enabling again) tries again.
+  private func retryShieldInstall() {
+    guard let shield = shield, !shield.isInstalled else { return }
+    shield.installIfNeeded()
+    if shield.isInstalled { installPlaceholder() }
   }
 
   // MARK: - Capture placeholder
@@ -704,14 +733,6 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     return scenes.first?.windows.first
   }
 
-  // Four explicit, developer-chosen tiers - not a continuous value bucketed
-  // into styles, so .systemThickMaterial (Apple's most opaque/legible
-  // translucent material) is a legitimate top tier a developer opts into
-  // here, rather than an ambiguous point on an auto-scaled continuum that
-  // could look no more blurred than the step before it. Falls back to the
-  // lightest tier (matching the Dart-side default) for any unrecognized
-  // name, e.g. a version skew between an older native build and a newer
-  // Dart client that added a fifth tier.
   // The mode and intensity names the rest of this file works with, the same
   // names as the Dart AppSwitcherProtectionMode and BlurIntensity values.
   static func modeName(_ mode: AppSwitcherModeMessage) -> String {
@@ -732,6 +753,14 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     }
   }
 
+  // Four explicit, developer-chosen tiers - not a continuous value bucketed
+  // into styles, so .systemThickMaterial (Apple's most opaque/legible
+  // translucent material) is a legitimate top tier a developer opts into
+  // here, rather than an ambiguous point on an auto-scaled continuum that
+  // could look no more blurred than the step before it. Falls back to the
+  // lightest tier (matching the Dart-side default) for any unrecognized
+  // name, e.g. a version skew between an older native build and a newer
+  // Dart client that added a fifth tier.
   private static func blurStyle(forIntensity intensity: String) -> UIBlurEffect.Style {
     switch intensity {
     case "ultraLight": return .systemUltraThinMaterial
@@ -840,14 +869,21 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   }
 
   public func sceneDidBecomeActive(_ scene: UIScene) {
-    handleDidBecomeActive(windows: SecureScreenPrivacyPlugin.windows(in: scene))
+    // All of the scene's windows, hidden ones too: a window covered on
+    // resign and hidden before this kept its overlay (only visible windows
+    // were uncovered), which showed again when the window did.
+    handleDidBecomeActive(windows: (scene as? UIWindowScene)?.windows ?? [])
   }
 
-  // Test-only view of which windows currently carry an overlay.
+  // Test-only: whether a window is attached for capture protection.
   var isWindowAttachedToSecureField: Bool {
     attachedWindow != nil
   }
 
+  // Test-only: whether that window's layer is under the secure field.
+  var isShieldInstalled: Bool { shield?.isInstalled == true }
+
+  // Test-only view of which windows currently carry an overlay.
   func isProtecting(_ window: UIWindow) -> Bool {
     window === attachedWindow && shield?.field.isSecureTextEntry == true
   }
@@ -862,9 +898,6 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   var secureFieldLayer: CALayer { shield?.field.layer ?? CALayer() }
 }
 
-// What screenshots and recordings show while capture protection is on: the
-// background colour with the picture Dart drew centred in the safe area,
-// shrunk to fit when it is bigger than that area (never enlarged).
 // MARK: - Secure layer technique
 //
 // Reparents a window's layer as a sublayer of a UITextField's internal
@@ -903,13 +936,19 @@ final class SecureWindowShield {
     shields.object(forKey: window)?.users.allObjects.count ?? 0
   }
 
+  /// Whether the window's layer sits under the secure field. False while
+  /// the window has no parent layer yet (not shown) or the field has no
+  /// secure sublayer; installIfNeeded() tries again.
+  private(set) var isInstalled = false
+  private static var loggedMissingSecureLayer = false
+
   private init(window: UIWindow) {
     self.window = window
-    install(in: window)
+    installIfNeeded()
   }
 
-  private func install(in window: UIWindow) {
-    guard let rootLayer = window.layer.superlayer else { return }
+  func installIfNeeded() {
+    guard !isInstalled, let window = window, let rootLayer = window.layer.superlayer else { return }
 
     field.semanticContentAttribute = .forceLeftToRight
     field.textAlignment = .left
@@ -921,13 +960,28 @@ final class SecureWindowShield {
     field.layoutIfNeeded()
     field.removeFromSuperview()
 
+    let secureLayer: CALayer?
+    if #available(iOS 17.0, *) {
+      secureLayer = field.layer.sublayers?.last
+    } else {
+      secureLayer = field.layer.sublayers?.first
+    }
+    // UITextField's layer tree is private: a future iOS may build it
+    // differently. Before, that failed silently; now it shows in the logs.
+    guard let secureLayer = secureLayer else {
+      if !SecureWindowShield.loggedMissingSecureLayer {
+        SecureWindowShield.loggedMissingSecureLayer = true
+        NSLog(
+          "secure_screen_privacy: UITextField has no secure sublayer on this iOS version; "
+            + "capture protection can't hide the window.")
+      }
+      return
+    }
+
     field.layer.frame = .zero
     rootLayer.addSublayer(field.layer)
-    if #available(iOS 17.0, *) {
-      field.layer.sublayers?.last?.addSublayer(window.layer)
-    } else {
-      field.layer.sublayers?.first?.addSublayer(window.layer)
-    }
+    secureLayer.addSublayer(window.layer)
+    isInstalled = true
   }
 
   func setSecure(_ on: Bool, for user: AnyObject) {
@@ -953,6 +1007,9 @@ final class SecureWindowShield {
   }
 }
 
+// What screenshots and recordings show while capture protection is on: the
+// background colour with the picture Dart drew centred in the safe area,
+// shrunk to fit when it is bigger than that area (never enlarged).
 final class CapturePlaceholderView: UIView {
   let imageView = UIImageView()
 
@@ -983,9 +1040,8 @@ final class CapturePlaceholderView: UIView {
   }
 }
 
-// A hidden view inside the window that resizes with it and reports every
-// layout and safe area change, so the placeholder can follow rotation and
-// iPad resizing without polling.
+// A hidden view inside the own Flutter view that reports when that view
+// moves to another window or out of every window (see watchOwnViewIfNeeded).
 final class OwnWindowWatcher: UIView {
   var onWindowChange: (() -> Void)?
 
@@ -1005,6 +1061,9 @@ final class OwnWindowWatcher: UIView {
   }
 }
 
+// A hidden view inside the window that resizes with it and reports every
+// layout and safe area change, so the placeholder can follow rotation and
+// iPad resizing without polling.
 final class PlaceholderLayoutProbe: UIView {
   var onLayout: (() -> Void)?
 
