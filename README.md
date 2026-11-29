@@ -209,8 +209,10 @@ Future<void> main() async {
 }
 ```
 
-For full control, build any widget. It is drawn again when the system
-switches between light and dark mode:
+For full control, build any widget. It gets your app's localizations
+(`AppLocalizations.of(context)` works), text direction and themes, and it
+is drawn again when the system switches between light and dark mode or
+the device language or font size changes:
 
 ```dart
 await privacy.setCapturePlaceholder(

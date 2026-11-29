@@ -20,10 +20,16 @@ class RenderedCapturePlaceholder {
 
 /// Draws [placeholder]'s content (not its background) into a PNG, off
 /// screen, the way it would look in [view] with [brightness].
+///
+/// [appContext], a context inside the app (below its `MaterialApp` or
+/// `WidgetsApp`), gives the content the app's localizations (and so its
+/// text direction) and themes. Without one, the text direction follows the
+/// device's language.
 Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
   CapturePlaceholder placeholder, {
   required ui.FlutterView view,
   required Brightness brightness,
+  BuildContext? appContext,
 }) async {
   final pixelRatio = view.devicePixelRatio > 0 ? view.devicePixelRatio : 3.0;
   final screen = view.physicalSize / pixelRatio;
@@ -31,6 +37,9 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
   // the first frame the size can still be zero.
   final side = screen.isEmpty ? 360.0 : math.min(screen.width, screen.height);
   final box = Size.square(side);
+
+  // Read now, before the image load below, while appContext is in the tree.
+  final inApp = _inApp(appContext, locale: view.platformDispatcher.locale);
 
   ui.Image? loadedImage;
   final imageProvider = placeholder.image;
@@ -49,9 +58,8 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
     );
     final content = MediaQuery(
       data: mediaQuery,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: DefaultTextStyle(
+      child: inApp(
+        DefaultTextStyle(
           style: TextStyle(
             color: placeholder.foregroundColor,
             fontSize: 18,
@@ -72,6 +80,41 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
     loadedImage?.dispose();
   }
 }
+
+// Before, the content was always drawn left to right and outside the app's
+// Localizations, so a custom widget that looked up the app's own strings
+// (`AppLocalizations.of(context)`) failed to draw, and Arabic or Hebrew text
+// put its punctuation on the wrong side.
+Widget Function(Widget child) _inApp(
+  BuildContext? appContext, {
+  required ui.Locale locale,
+}) {
+  if (appContext != null && Localizations.maybeLocaleOf(appContext) != null) {
+    // Localizations also sets the text direction from the app's own
+    // WidgetsLocalizations, as the app does on screen.
+    final themes = InheritedTheme.capture(from: appContext, to: null);
+    final localizations = Localizations.override(context: appContext);
+    return (child) => Localizations(
+      locale: localizations.locale,
+      delegates: localizations.delegates,
+      child: themes.wrap(child),
+    );
+  }
+  final direction = textDirectionOf(locale);
+  return (child) => Directionality(textDirection: direction, child: child);
+}
+
+const _rtlLanguages = {
+  'ar', 'ckb', 'dv', 'fa', 'he', 'iw', 'ks', 'ku', 'ps', 'sd', 'ug', 'ur', //
+  'yi',
+};
+
+/// The text direction of [locale]'s language.
+@visibleForTesting
+TextDirection textDirectionOf(ui.Locale locale) =>
+    _rtlLanguages.contains(locale.languageCode)
+    ? TextDirection.rtl
+    : TextDirection.ltr;
 
 Widget _content(CapturePlaceholder placeholder, ui.Image? image) {
   final builder = placeholder.builder;

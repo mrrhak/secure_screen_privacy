@@ -100,6 +100,58 @@ const _pay = CapturePlaceholder(
   backgroundColor: Color(0xFF102030),
 );
 
+// App strings, as an app's generated AppLocalizations would give them.
+class _Strings {
+  const _Strings(this.locked);
+  final String locked;
+}
+
+class _StringsDelegate extends LocalizationsDelegate<_Strings> {
+  const _StringsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<_Strings> load(Locale locale) =>
+      SynchronousFuture(_Strings('locked (${locale.languageCode})'));
+
+  @override
+  bool shouldReload(_StringsDelegate old) => false;
+}
+
+// Right-to-left widgets localizations, as GlobalWidgetsLocalizations gives
+// for Arabic.
+class _RtlWidgetsDelegate extends LocalizationsDelegate<WidgetsLocalizations> {
+  const _RtlWidgetsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<WidgetsLocalizations> load(Locale locale) =>
+      SynchronousFuture(const _RtlWidgetsLocalizations());
+
+  @override
+  bool shouldReload(_RtlWidgetsDelegate old) => false;
+}
+
+class _RtlWidgetsLocalizations extends DefaultWidgetsLocalizations {
+  const _RtlWidgetsLocalizations();
+
+  @override
+  TextDirection get textDirection => TextDirection.rtl;
+}
+
+Widget _app({required Widget home}) => WidgetsApp(
+  color: const Color(0xFF000000),
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: const [_StringsDelegate(), _RtlWidgetsDelegate()],
+  onGenerateRoute: (settings) =>
+      PageRouteBuilder<void>(pageBuilder: (_, _, _) => home),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -273,6 +325,50 @@ void main() {
       expect(renderer.drawn, ['Nothing to see here/light']);
       expect(platform.calls, ['set(0xFF000000)']);
     });
+
+    testWidgets('a placeholder is drawn again when the language changes', (
+      tester,
+    ) async {
+      await SecureScreenPrivacy().setCapturePlaceholder(_lock);
+
+      tester.platformDispatcher.localeTestValue = const Locale('ar');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      await tester.pump();
+
+      // Before, it kept the old language until the app restarted.
+      expect(renderer.drawn, [
+        'Nothing to see here/light',
+        'Nothing to see here/light',
+      ]);
+      expect(platform.calls, ['set(0xFF000000)', 'set(0xFF000000)']);
+    });
+
+    testWidgets('a placeholder is drawn again when the font size changes', (
+      tester,
+    ) async {
+      await SecureScreenPrivacy().setCapturePlaceholder(_lock);
+
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pump();
+
+      expect(renderer.drawn, hasLength(2));
+      expect(platform.calls, ['set(0xFF000000)', 'set(0xFF000000)']);
+    });
+
+    testWidgets('without a placeholder, a language change sends nothing', (
+      tester,
+    ) async {
+      await SecureScreenPrivacy().setCapturePlaceholder(_lock);
+      await SecureScreenPrivacy().setCapturePlaceholder(null);
+
+      tester.platformDispatcher.localeTestValue = const Locale('ar');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      await tester.pump();
+
+      expect(renderer.drawn, hasLength(1));
+      expect(platform.calls, ['set(0xFF000000)', 'clear']);
+    });
   });
 
   group('on Android', () {
@@ -363,6 +459,39 @@ void main() {
       );
       expect(platform.calls, ['set(0xFF000000)']);
       expect(platform.lastImage, isNotEmpty);
+    });
+
+    testWidgets('by default a custom widget gets the app\'s strings', (
+      tester,
+    ) async {
+      CapturePlaceholderController.reset(platform: TargetPlatform.iOS);
+      String? seen;
+      await tester.pumpWidget(_app(home: const SizedBox()));
+      await tester.runAsync(
+        () => SecureScreenPrivacy().setCapturePlaceholder(
+          CapturePlaceholder.custom(
+            builder: (context) {
+              seen = Localizations.of<_Strings>(context, _Strings)?.locked;
+              return const SizedBox(width: 10, height: 10);
+            },
+          ),
+        ),
+      );
+      expect(seen, 'locked (ar)');
+      expect(platform.calls, ['set(0xFF000000)']);
+    });
+
+    testWidgets('the app context is the first Navigator, if any', (
+      tester,
+    ) async {
+      expect(placeholderAppContext(null), isNull);
+      await tester.pumpWidget(const SizedBox());
+      expect(placeholderAppContext(tester.binding.rootElement), isNull);
+
+      await tester.pumpWidget(_app(home: const SizedBox()));
+      final context = placeholderAppContext(tester.binding.rootElement);
+      expect(context, isA<StatefulElement>());
+      expect((context! as StatefulElement).state, isA<NavigatorState>());
     });
 
     testWidgets('the view: the app view, else the first, else an error', (
@@ -737,6 +866,71 @@ void main() {
           throwsA(isA<TimeoutException>()),
         );
       });
+    });
+
+    testWidgets('a custom widget sees the app\'s strings and text direction', (
+      tester,
+    ) async {
+      late BuildContext appContext;
+      await tester.pumpWidget(
+        _app(
+          home: Builder(
+            builder: (context) {
+              appContext = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        String? strings;
+        TextDirection? direction;
+        await renderCapturePlaceholder(
+          CapturePlaceholder.custom(
+            builder: (context) {
+              strings = Localizations.of<_Strings>(context, _Strings)?.locked;
+              direction = Directionality.of(context);
+              return const SizedBox(width: 10, height: 10);
+            },
+          ),
+          view: tester.view,
+          brightness: Brightness.light,
+          appContext: appContext,
+        );
+        // Before, there were no app strings and it was always left to right.
+        expect(strings, 'locked (ar)');
+        expect(direction, TextDirection.rtl);
+      });
+    });
+
+    testWidgets('without the app, text follows the device language', (
+      tester,
+    ) async {
+      tester.platformDispatcher.localeTestValue = const Locale('he');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        TextDirection? direction;
+        await renderCapturePlaceholder(
+          CapturePlaceholder.custom(
+            builder: (context) {
+              direction = Directionality.of(context);
+              return const SizedBox(width: 10, height: 10);
+            },
+          ),
+          view: tester.view,
+          brightness: Brightness.light,
+          appContext: tester.binding.rootElement,
+        );
+        expect(direction, TextDirection.rtl);
+      });
+    });
+
+    test('text direction by language', () {
+      expect(textDirectionOf(const Locale('ar', 'EG')), TextDirection.rtl);
+      expect(textDirectionOf(const Locale('fa')), TextDirection.rtl);
+      expect(textDirectionOf(const Locale('en', 'US')), TextDirection.ltr);
+      expect(textDirectionOf(const Locale('km')), TextDirection.ltr);
     });
 
     testWidgets('images inside a custom widget are waited for', (tester) async {
