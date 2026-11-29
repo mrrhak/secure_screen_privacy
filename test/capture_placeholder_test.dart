@@ -177,6 +177,11 @@ Widget _switchingApp(ValueNotifier<(Locale, Color)> settings) =>
       ),
     );
 
+// An icon theme of a subclass, as Cupertino's `CupertinoIconThemeData`.
+class _AccentIconThemeData extends IconThemeData {
+  const _AccentIconThemeData(Color color) : super(color: color);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -1032,7 +1037,7 @@ void main() {
       final colors = placeholderColors(
         const CapturePlaceholder(),
         brightness: Brightness.light,
-        appIconColor: const Color(0xFF000000),
+        appColor: const Color(0xFF000000),
       );
       expect(colors.card, const Color(0xFF1C1C1E));
       expect(colors.foreground, const Color(0xFFFFFFFF));
@@ -1044,14 +1049,14 @@ void main() {
       final light = placeholderColors(
         themed,
         brightness: Brightness.dark,
-        appIconColor: const Color(0xFF202020),
+        appColor: const Color(0xFF202020),
       );
       expect(light.card, const Color(0xFFF2F2F7));
       expect(light.foreground, const Color(0xFF202020));
       final dark = placeholderColors(
         themed,
         brightness: Brightness.light,
-        appIconColor: const Color(0xFFE0E0E0),
+        appColor: const Color(0xFFE0E0E0),
       );
       expect(dark.card, const Color(0xFF1C1C1E));
       expect(dark.foreground, const Color(0xFFE0E0E0));
@@ -1075,7 +1080,7 @@ void main() {
               foregroundColor: Color(0xFFFF0000),
             ),
             brightness: Brightness.light,
-            appIconColor: const Color(0xFF000000),
+            appColor: const Color(0xFF000000),
           ).foreground,
           const Color(0xFFFF0000),
         );
@@ -1123,6 +1128,52 @@ void main() {
         expect(pixels.getUint8((mid * image.width + inset + 1) * 4), 0x1C);
         image.dispose();
       });
+    });
+
+    testWidgets('a card that follows the theme reads a Cupertino-style app', (
+      tester,
+    ) async {
+      // As CupertinoApp sets up: a root text style with the label colour,
+      // and Cupertino's own icon theme holding the accent colour (system
+      // blue) in both modes. Before, the blue icon colour was read, so the
+      // card was light with blue text even in dark mode.
+      Future<({Color? card, Color foreground})> colorsIn(Color label) async {
+        await tester.pumpWidget(
+          WidgetsApp(
+            color: const Color(0xFF000000),
+            textStyle: TextStyle(inherit: false, color: label),
+            builder: (context, child) => IconTheme(
+              data: const _AccentIconThemeData(Color(0xFF007AFF)),
+              child: child!,
+            ),
+            onGenerateRoute: (settings) => PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => const SizedBox(),
+            ),
+          ),
+        );
+        final context = placeholderAppContext(tester.binding.rootElement)!;
+        // The device mode is light, to show the app's own mode wins.
+        return placeholderColors(
+          const CapturePlaceholder(cardColor: null),
+          brightness: Brightness.light,
+          appColor: appContentColor(context),
+        );
+      }
+
+      final dark = await colorsIn(const Color(0xFFFFFFFF));
+      expect(dark.card, const Color(0xFF1C1C1E));
+      expect(dark.foreground, const Color(0xFFFFFFFF));
+      final light = await colorsIn(const Color(0xFF000000));
+      expect(light.card, const Color(0xFFF2F2F7));
+      expect(light.foreground, const Color(0xFF000000));
+    });
+
+    testWidgets('an app with no icon or text colour of its own has none', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(home: const SizedBox()));
+      final context = placeholderAppContext(tester.binding.rootElement)!;
+      expect(appContentColor(context), isNull);
     });
 
     testWidgets('every helper made for a drawing is disposed', (tester) async {

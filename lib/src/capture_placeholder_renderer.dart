@@ -43,10 +43,7 @@ Future<RenderedCapturePlaceholder> renderCapturePlaceholder(
   final colors = placeholderColors(
     placeholder,
     brightness: brightness,
-    appIconColor: appContext
-        ?.findAncestorWidgetOfExactType<IconTheme>()
-        ?.data
-        .color,
+    appColor: appContext == null ? null : appContentColor(appContext),
   );
 
   ui.Image? loadedImage;
@@ -125,23 +122,48 @@ TextDirection textDirectionOf(ui.Locale locale) =>
     ? TextDirection.rtl
     : TextDirection.ltr;
 
+/// The colour [context]'s app draws its plain icons or text in: from the
+/// nearest app-wide `IconTheme` (Material's `Theme` sets one) or root
+/// `DefaultTextStyle` (`CupertinoApp` sets one, with its label colour).
+/// Null when the app sets neither.
+///
+/// Before, it was the nearest `IconTheme` of any kind. In a `CupertinoApp`
+/// that is Cupertino's own, which holds the accent colour (system blue) in
+/// both modes, so a card that follows the app's theme was light with blue
+/// text even in dark mode. Cupertino's icon theme is now skipped (the plugin
+/// can't import Cupertino, so it is told apart by its data's type).
+@visibleForTesting
+Color? appContentColor(BuildContext context) {
+  Color? found;
+  context.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    if (widget is IconTheme && widget.data.runtimeType == IconThemeData) {
+      found = widget.data.color;
+    } else if (widget is DefaultTextStyle && !widget.style.inherit) {
+      found = widget.style.color;
+    }
+    return found == null;
+  });
+  return found;
+}
+
 /// The card and the icon-and-text colours [placeholder] is drawn with.
 ///
 /// A null [CapturePlaceholder.cardColor] follows the app's light or dark
-/// theme: dark when the app's icon colour ([appIconColor], from the app's
-/// `Theme`) is light, else from [brightness] when the app has none. A null
-/// [CapturePlaceholder.foregroundColor] is the app's icon colour on such a
-/// card, else white or near-black, whichever reads best.
+/// theme: dark when the app's own icon or text colour ([appColor], see
+/// [appContentColor]) is light, else from [brightness] when the app has
+/// none. A null [CapturePlaceholder.foregroundColor] is that app colour on
+/// such a card, else white or near-black, whichever reads best.
 @visibleForTesting
 ({Color? card, Color foreground}) placeholderColors(
   CapturePlaceholder placeholder, {
   required Brightness brightness,
-  Color? appIconColor,
+  Color? appColor,
 }) {
   Color? card;
   if (placeholder.builder == null) {
-    final dark = appIconColor != null
-        ? appIconColor.computeLuminance() > 0.5
+    final dark = appColor != null
+        ? appColor.computeLuminance() > 0.5
         : brightness == Brightness.dark;
     card = placeholder.cardColor ?? (dark ? _darkCard : _lightCard);
   }
@@ -151,8 +173,8 @@ TextDirection textDirectionOf(ui.Locale locale) =>
       : Color.alphaBlend(card, placeholder.backgroundColor);
   final foreground =
       placeholder.foregroundColor ??
-      (themed && appIconColor != null
-          ? appIconColor
+      (themed && appColor != null
+          ? appColor
           : under.computeLuminance() > 0.4
           ? _darkText
           : _lightText);
