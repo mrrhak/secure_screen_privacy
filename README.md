@@ -160,7 +160,7 @@ older every mode shows a plain card in your theme's background color.
 flutter pub add secure_screen_privacy
 ```
 
-It requires Flutter 3.38 or newer, Android 7.0 (API 24) or newer and iOS 15
+It requires Flutter 3.41 or newer, Android 7.0 (API 24) or newer and iOS 15
 or newer.
 
 ```dart

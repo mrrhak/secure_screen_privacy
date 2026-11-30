@@ -113,7 +113,8 @@ jobs:
         working-directory: example
 
   # The oldest Flutter that pubspec.yaml allows. The example needs a newer
-  # one, so only the package is tested here.
+  # one, so the package tests run here, and min-sdk-ios-build and
+  # min-sdk-android-build build a fresh app that uses the plugin.
   min-sdk:
     runs-on: ubuntu-latest
     steps:
@@ -124,7 +125,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.38.x
+          flutter-version: 3.41.x
           cache: true
 
       # pigeon (a dev-only tool for regenerating the platform code) needs a
@@ -137,3 +138,69 @@ jobs:
 
       - name: Test
         run: flutter test --no-pub
+
+  # Builds a new app made by `flutter create` on the oldest allowed Flutter,
+  # with the plugin added through Swift Package Manager. The plugin's
+  # Package.swift needs the FlutterFramework package, which Flutter 3.41 is
+  # the first to make.
+  min-sdk-ios-build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.x
+          cache: true
+
+      - name: Create an app that uses the plugin
+        run: |
+          flutter config --enable-swift-package-manager
+          flutter create --platforms=ios --org com.example "$RUNNER_TEMP/min_host"
+          cd "$RUNNER_TEMP/min_host"
+          flutter pub add "secure_screen_privacy:{\"path\":\"$GITHUB_WORKSPACE\"}"
+          # New apps target iOS 13; the plugin needs iOS 15.
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Build for the iOS simulator
+        run: flutter build ios --simulator --debug
+        working-directory: ${{ runner.temp }}/min_host
+
+      # Fails if the plugin came in through CocoaPods instead.
+      - name: Check the plugin was added with Swift Package Manager
+        run: grep -q secure_screen_privacy ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
+        working-directory: ${{ runner.temp }}/min_host
+
+  # Builds a new app made by `flutter create` on the oldest allowed Flutter,
+  # with its own (older) Android Gradle plugin.
+  min-sdk-android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.x
+          cache: true
+
+      - name: Create an app that uses the plugin
+        run: |
+          flutter create --platforms=android --org com.example "$RUNNER_TEMP/min_host"
+          cd "$RUNNER_TEMP/min_host"
+          flutter pub add "secure_screen_privacy:{\"path\":\"$GITHUB_WORKSPACE\"}"
+
+      - name: Build the Android app
+        run: flutter build apk --debug
+        working-directory: ${{ runner.temp }}/min_host
