@@ -229,13 +229,18 @@ public class SecureScreenPrivacyPlugin: NSObject, FlutterPlugin, FlutterSceneLif
   // running in the background (audio, location, ...), so a screenshot of
   // another app would be reported. Like Android 14+'s ScreenCaptureCallback,
   // only a screenshot taken while this app is on screen is reported.
+  //
+  // The on-screen check reads UIApplication, which is main-thread only, and
+  // the deduper is shared state, so both run inside the main-thread block.
+  // The time is taken when the notification arrives.
   @objc func handleScreenshotTaken() {
-    guard appOnScreenProvider() else { return }
-    guard screenshotDeduper.shouldEmit(at: ProcessInfo.processInfo.systemUptime) else { return }
+    let uptime = ProcessInfo.processInfo.systemUptime
     let millis = Int64(Date().timeIntervalSince1970 * 1000)
     let subscription = screenshotSubscription
     DispatchQueue.main.async { [weak self] in
       guard let self = self, self.screenshotSubscription == subscription else { return }
+      guard self.appOnScreenProvider() else { return }
+      guard self.screenshotDeduper.shouldEmit(at: uptime) else { return }
       self.screenshotEventSink?(ScreenshotEventMessage(timestampMillis: millis))
     }
   }
