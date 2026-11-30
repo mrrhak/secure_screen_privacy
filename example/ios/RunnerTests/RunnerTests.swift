@@ -713,10 +713,36 @@ class RunnerTests: XCTestCase {
     defer { plugin.handleScreenshotCancel() }
 
     plugin.handleScreenshotTaken()
+    drainMainQueue()
     onScreen = true
     plugin.handleScreenshotTaken()
     drainMainQueue()
 
+    XCTAssertEqual(events.count, 1)
+  }
+
+  // A notification posted on a background thread: the on-screen check reads
+  // UIApplication, so it must still run on the main thread.
+  func testScreenshotFromABackgroundThread_checksOnScreenOnTheMainThread() {
+    let plugin = SecureScreenPrivacyPlugin()
+    var checkedOnMain: [Bool] = []
+    plugin.appOnScreenProvider = {
+      checkedOnMain.append(Thread.isMainThread)
+      return true
+    }
+    var events: [ScreenshotEventMessage] = []
+    plugin.handleScreenshotListen { events.append($0) }
+    defer { plugin.handleScreenshotCancel() }
+
+    let posted = expectation(description: "posted")
+    DispatchQueue.global().async {
+      NotificationCenter.default.post(name: UIApplication.userDidTakeScreenshotNotification, object: UIApplication.shared)
+      posted.fulfill()
+    }
+    wait(for: [posted], timeout: 5)
+    drainMainQueue()
+
+    XCTAssertEqual(checkedOnMain, [true])
     XCTAssertEqual(events.count, 1)
   }
 
