@@ -394,9 +394,12 @@ You get the current state as soon as you listen, then each change.
 
 **Blocking screenshots**
 
-- With only screenshot blocking on, the App Switcher shows a blank card for
-  your app. That's the operating system hiding the window, not a bug. Turn
-  on App Switcher protection to choose what shows there instead.
+- With only screenshot blocking on, the App Switcher differs per platform.
+  On Android your app's card is blank: that's the operating system hiding
+  the window, not a bug. On iOS the card shows your app as it was, because
+  the protection is paused while the app is in the background. To hide your
+  app in the App Switcher on iOS, turn on App Switcher protection, which
+  also lets you choose what shows there on both platforms.
 - iPad multi-window: each window runs its own Flutter engine, so protection
   applies to the window whose code turned it on. Turn it on in each window
   that needs it.
