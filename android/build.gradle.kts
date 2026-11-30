@@ -15,7 +15,7 @@ version = "1.0.0"
 val agpMajor = Version.ANDROID_GRADLE_PLUGIN_VERSION.substringBefore('.').toInt()
 
 // AGP 9 compiles Kotlin by itself unless the app opts out with
-// android.builtInKotlin=false. On AGP 8 (still common on Flutter 3.38, the
+// android.builtInKotlin=false. On AGP 8 (still common on Flutter 3.41, the
 // oldest version this plugin supports) the Kotlin plugin must be applied here.
 val builtInKotlinEnabled =
     agpMajor >= 9 &&

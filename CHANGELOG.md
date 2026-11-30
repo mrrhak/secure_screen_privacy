@@ -57,7 +57,7 @@ First release. One API for screen privacy on Android and iOS.
 
 ### Requirements
 
-- Flutter 3.38 or newer (Dart 3.10).
+- Flutter 3.41 or newer (Dart 3.11).
 - Android 7.0 (API 24) or newer.
 - iOS 15.0 or newer, with Swift Package Manager or CocoaPods. Includes a
   privacy manifest.
