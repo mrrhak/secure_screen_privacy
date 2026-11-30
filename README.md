@@ -281,6 +281,13 @@ iOS app's `Assets.xcassets`. It's shown at its own aspect ratio, never
 cropped, with `imageBackgroundColor` filling the rest. Android needs no
 image.
 
+**iOS apps that use scenes:** the cover needs your `SceneDelegate` to pass
+scene events to plugins. Flutter's template does this: its `SceneDelegate`
+subclasses `FlutterSceneDelegate`. If yours subclasses something else, adopt
+`FlutterSceneLifeCycleProvider` and forward each scene event to its
+`sceneLifeCycleDelegate`. Without either, the cover never shows, and with
+`enableCaptureProtection()` on the App Switcher shows a black card.
+
 ### Protect only some screens
 
 Add `SecureScreenPrivacyNavigatorObserver` and give each sensitive route a
