@@ -163,9 +163,10 @@ class SecureScreenPrivacy {
   /// app is on screen; Android 13 and below: a
   /// de-duplicated heuristic MediaStore filter that can still false-positive
   /// on other new images and false-negative on some OEMs/locales; iOS: no
-  /// image data or file path is ever available). On Android, a screenshot
-  /// taken while capture protection is on is still reported, even though the
-  /// saved image is black.
+  /// image data or file path is ever available). On Android 14 and newer, a
+  /// screenshot taken while capture protection is on is still reported, even
+  /// though the saved image is black. On Android 13 and older it's reported
+  /// only if the phone still saves an image; some (like Samsung) save none.
   Stream<ScreenshotEvent> get screenshotEvents =>
       SecureScreenPrivacyPlatform.instance.screenshotEvents;
 

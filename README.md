@@ -461,8 +461,11 @@ You get the current state as soon as you listen, then each change.
   for new images whose name contains "screenshot". Images from other apps
   can sometimes be reported, and screenshots with a translated file name
   (like "Bildschirmfoto") can be missed.
-- On Android a screenshot attempt is reported even while blocking is on.
-  The saved image is black, but you can still react to the attempt.
+- Android 14 and newer report a screenshot even while blocking is on. The
+  saved image is black, but you can still react to the attempt.
+- Android 13 and older report it only if the phone still saves an image.
+  Some phones (like Samsung) refuse the screenshot and save nothing, so no
+  event comes.
 - iOS: only screenshots taken while your app is on screen are reported,
   also when it's visible but not in front (behind Control Center, or in
   iPad Split View).
