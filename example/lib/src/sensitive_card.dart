@@ -47,7 +47,7 @@ class SensitiveCard extends StatelessWidget {
                   children: [
                     Icon(Icons.shield_moon, color: Colors.white, size: 22),
                     SizedBox(width: 8),
-                    Text('Veil Bank'),
+                    Text('Bank'),
                     Spacer(),
                     Icon(Icons.contactless, color: Colors.white, size: 22),
                   ],
@@ -64,9 +64,9 @@ class SensitiveCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 const Row(
                   children: [
-                    Expanded(child: Text('SOPHEA CHAN')),
+                    Expanded(child: Text('KIMHAK LONG')),
                     SizedBox(width: 12),
-                    Text('09/29   CVV 482'),
+                    Text('09/29   CVV 168'),
                   ],
                 ),
                 const SizedBox(height: 8),
