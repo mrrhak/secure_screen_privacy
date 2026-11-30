@@ -162,6 +162,8 @@ jobs:
           flutter create --platforms=ios --org com.example "$RUNNER_TEMP/min_host"
           cd "$RUNNER_TEMP/min_host"
           flutter pub add "secure_screen_privacy:{\"path\":\"$GITHUB_WORKSPACE\"}"
+          # New apps target iOS 13; the plugin needs iOS 15.
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/Runner.xcodeproj/project.pbxproj
 
       - name: Build for the iOS simulator
         run: flutter build ios --simulator --debug
