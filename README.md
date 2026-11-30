@@ -276,10 +276,14 @@ What each mode shows on iOS and Android is in
 
 `blurIntensity` is `ultraLight` (default), `light`, `medium` or `heavy`.
 
-**Image modes:** add an image set named `SecureScreenPrivacyImage` to your
-iOS app's `Assets.xcassets`. It's shown at its own aspect ratio, never
-cropped, with `imageBackgroundColor` filling the rest. Android needs no
-image.
+**Image modes:** `image` and `imageBlur` both use an image set named
+`SecureScreenPrivacyImage` in your iOS app's `Assets.xcassets`. The name is
+fixed: there's no Dart option to pick another image. It's shown at its own
+aspect ratio, never cropped, with `imageBackgroundColor` filling the rest.
+After adding or changing the image, do a full rebuild and reinstall: hot
+reload doesn't pick up a new asset. The example app's image set is in
+`example/ios/Runner/Assets.xcassets/SecureScreenPrivacyImage.imageset`.
+Android needs no image.
 
 **iOS apps that use scenes:** the cover needs your `SceneDelegate` to pass
 scene events to plugins. Flutter's template does this: its `SceneDelegate`
