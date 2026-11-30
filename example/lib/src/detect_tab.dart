@@ -119,9 +119,10 @@ class _DetectTabState extends State<DetectTab> {
                 onChanged: _toggleScreenshots,
               ),
               const NoteBox(
-                'Android 14+ reports screenshots of this app only. Android 13 '
-                'and older watch new images, so a saved photo can also count. '
-                'A screenshot is reported even when blocking is on.',
+                'Android 14+ reports screenshots of this app only, even when '
+                'blocking is on. Android 13 and older watch new images, so a '
+                'saved photo can also count, and a blocked screenshot counts '
+                'only if the phone still saves an image.',
               ),
             ],
           ),
